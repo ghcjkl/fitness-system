@@ -8,7 +8,7 @@
 |---|---|---|
 | 后端 | Spring Boot 3.3.4 · Java 17 · MyBatis-Plus 3.5.6 · JWT · RabbitMQ · WebClient | `backend/` |
 | 前端 | Vue 3 · Vite 5 · Element Plus · ECharts · Vue Router | `frontend/` |
-| AI 服务 | Python · FastAPI · bge-small-zh-v1.5 · bge-reranker-base · MySQL 知识库 · DeepSeek / Dify | `ai/` |
+| AI 服务 | Python · FastAPI · bge-small-zh-v1.5 · bge-reranker-base · RapidOCR · MySQL 知识库 · DeepSeek / Dify | `ai/` |
 
 ## 功能概览
 
@@ -22,11 +22,13 @@
 ### AI 能力
 
 - AI 饮食 / 运动方案生成，支持一键采纳为当日记录
+- 方案生成链路：热量与三大营养素计算 → 检索知识 → LLM 生成 → 格式规整与结构校验 → 不合格回退本地模板
 - 健康问答：同步接口 + RabbitMQ 异步任务（失败自动进入死信队列）
-- RAG 检索链路：MySQL 向量召回 → bge-reranker 精排 → 拼 Prompt → LLM 生成
-- 体检报告上传、OCR 识别、AI 解读与解读历史留档
+- RAG 检索链路：MySQL 向量召回（`RAG_RECALL_K`）→ bge-reranker 精排（`RAG_RERANK_K`）→ 拼 Prompt → LLM 生成
+- 体检报告上传、OCR 识别（图片）、AI 解读与解读历史留档
 - 多轮会话（Dify Chatflow 可选，调用失败自动回退本地 RAG）
-- 知识库管理：文档上传、自动切块、向量入库、切块查看与删除
+- 知识库管理：文档上传、自动切块、向量入库、切块查看与删除；空库首次启动自动灌入内置知识
+- Prompt 外置在 `ai/app/prompts/*.txt`，调整话术不需要改代码
 
 ### 社区与社交
 
@@ -67,8 +69,22 @@ fitness-system/
 │       ├── utils/                 # request、时间格式化等
 │       └── views/                 # 页面
 └── ai/                            # Python AI 服务（端口 8000）
-    ├── app/                       # FastAPI 入口、RAG、知识库、rerank、LLM
-    ├── data/                      # 静态向量索引缓存（可由代码重建）
+    ├── app/
+    │   ├── main.py                # FastAPI 入口与路由
+    │   ├── rag.py                 # 检索编排、方案与问答生成
+    │   ├── vector_store.py        # bge 向量化与余弦召回（索引带缓存）
+    │   ├── reranker.py            # bge-reranker 精排，模型缺失自动跳过
+    │   ├── knowledge.py           # 内置静态知识（MySQL 不可用时兜底）
+    │   ├── knowledge_api.py       # 知识库上传 / 列表 / 切块 / 删除 / 检索
+    │   ├── ingest.py              # md / txt / docx 解析与切块
+    │   ├── ocr.py                 # RapidOCR 图片文字识别
+    │   ├── prompt_loader.py       # 读取 prompts 下的模板
+    │   ├── prompts/               # 问答与方案 Prompt 模板（6 个 txt）
+    │   ├── llm.py                 # OpenAI 兼容接口调用
+    │   └── db.py                  # MySQL 知识库读写与建表
+    ├── data/
+    │   ├── vector_index.*         # 静态向量索引缓存（可由代码重建）
+    │   └── knowledge/             # 上传的原始文档（不入库）
     └── models/                    # 本地模型（不入库，见下方说明）
 ```
 
@@ -78,7 +94,7 @@ fitness-system/
 - Maven 3.8+（或直接使用项目自带的 `mvnw`）
 - MySQL 8.0
 - Node.js 16+
-- Python 3.10+
+- Python 3.8+（依赖含 OCR 所需的 onnxruntime，已在 3.8.6 与 3.12 验证）
 - RabbitMQ 3.x（可选，未启动时异步接口自动降级为同步执行）
 
 ## 快速启动
@@ -127,13 +143,19 @@ cd ai
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env          # 填入 LLM_API_KEY 与 MySQL 密码
+copy .env.example .env          # 填入 LLM_API_KEY、MySQL 密码，以及与后端一致的 RAG_API_TOKEN
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+> **检索令牌**：`.env` 中的 `RAG_API_TOKEN` 必须与后端 `fitness.ai.rag-token` 完全相同。
+> 两边都留空时 `/rag/retrieve`、`/ocr/recognize` 不做校验；只配一边会导致 401，并触发前端“知识库暂时不可用”的降级提示。
+
+启动后可访问 `http://127.0.0.1:8000/health` 查看向量模型、精排模型、OCR 与知识库的加载状态。
 
 > **模型说明**：`bge-small-zh-v1.5`（向量，512 维）与 `bge-reranker-base`（精排）体积较大，未纳入版本库。
 > 请从 HuggingFace 下载后分别放到 `ai/models/bge-small-zh-v1.5/` 和 `ai/models/bge-reranker-base/`。
 > 缺少向量模型时 AI 计划与问答接口不可用；缺少精排模型会自动跳过 rerank，不影响主流程。
+> OCR 使用 `rapidocr-onnxruntime`，识别模型随 pip 包提供，无需额外下载；当前只识别图片，PDF 报告需先转成图片。
 
 ### 4. 启动前端
 
@@ -157,9 +179,12 @@ npm run dev
 | 上传目录 | `fitness.upload-dir` | 默认 `D:/fitness_upload/`，可用环境变量覆盖 |
 | LLM 密钥 | `ai/.env` | `LLM_API_KEY`，**不要提交到仓库** |
 | AI 数据库 | `ai/.env` | `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_DATABASE` |
-| 召回与精排条数 | `ai/.env` | `RAG_RECALL_K=10`、`RAG_RERANK_K=5` |
-| 知识库切块参数 | `ai/.env` | `RAG_DB_CHUNK_SIZE=320`、`RAG_DB_CHUNK_OVERLAP=50` |
-| 召回最低分 | `ai/.env` | `RAG_DB_MIN_SCORE=0.30` |
+| 检索接口令牌 | `ai/.env` 与后端 `application.yml` | `RAG_API_TOKEN` 与 `fitness.ai.rag-token` 必须一致；两边都留空则不校验 |
+| 召回与精排条数 | `ai/.env` | `RAG_RECALL_K=10`、`RAG_RERANK_K=5`，`RAG_RERANK_ENABLED` 可整体关闭精排 |
+| 知识库切块参数 | `ai/.env` | `RAG_CHUNK_SIZE=320`、`RAG_CHUNK_OVERLAP=40` |
+| 召回最低分 | `ai/.env` | `RAG_MIN_SCORE=0.30` |
+| 向量模型路径 | `ai/.env` | `EMBED_MODEL_PATH`，默认 `ai/models/bge-small-zh-v1.5` |
+| 精排模型路径 | `ai/.env` | `RAG_RERANK_MODEL`，默认 `ai/models/bge-reranker-base` |
 
 ## 降级策略
 
@@ -170,7 +195,7 @@ npm run dev
 | 大模型（LLM） | 使用模板生成回答，返回 `engine=template-rag-v1` |
 | RabbitMQ | 异步问答接口降级为同步执行 |
 | Dify | 回退本地 RAG |
-| OCR 服务 | 报告仍可归档，状态标记为 `FAILED`，可稍后重试识别 |
+| OCR 依赖或引擎 | 报告仍可归档，状态标记为 `FAILED`，可稍后重试识别；OCR 仅支持图片，PDF 需先转图片 |
 
 ## 说明
 
