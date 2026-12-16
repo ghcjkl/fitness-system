@@ -37,10 +37,14 @@ public class ReportServiceImpl implements ReportService {
     // 存储根目录由统一上传工具管理，服务器可用环境变量 FITNESS_UPLOAD_DIR 覆盖
     @Autowired
     private UploadFileUtil uploadFileUtil;
+    // 体检报告单独存放，不进入 /upload/** 静态映射，避免文件被直链访问
+    @Value("${fitness.report-dir:D:/fitness_report/}")
+    private String reportDir;
     @Value("${fitness.ai.provider:local}")
     private String aiProvider;
     private static final long MAX_SIZE = 10 * 1024 * 1024L;
-    private static final Set<String> ALLOWED_TYPES = Set.of("pdf", "jpg", "jpeg", "png");
+    // PDF 无法被 OCR 识别，上传阶段直接拒绝，避免归档后状态永远是 FAILED
+    private static final Set<String> ALLOWED_TYPES = Set.of("jpg", "jpeg", "png");
 
     @Autowired
     private MedicalReportMapper reportMapper;
@@ -60,7 +64,8 @@ public class ReportServiceImpl implements ReportService {
         }
         String originalName = file.getOriginalFilename();
         // 按用户分目录存储，避免互相覆盖；类型与大小统一由 UploadFileUtil 校验
-        String relativePath = uploadFileUtil.upload(file, "report/" + userId, ALLOWED_TYPES, MAX_SIZE);
+        String relativePath = uploadFileUtil.uploadTo(reportDir, file, String.valueOf(userId),
+                ALLOWED_TYPES, MAX_SIZE);
         String ext = relativePath.substring(relativePath.lastIndexOf('.') + 1);
 
         MedicalReport report = new MedicalReport();
@@ -108,7 +113,7 @@ public class ReportServiceImpl implements ReportService {
     @Override
     public Resource download(Long id, Long userId) {
         MedicalReport report = getDetail(id, userId);
-        File file = uploadFileUtil.resolve(report.getFilePath());
+        File file = resolveReportFile(report.getFilePath());
         if (!file.exists()) {
             throw new BusinessException("报告文件不存在");
         }
@@ -124,7 +129,7 @@ public class ReportServiceImpl implements ReportService {
 
     // 读取归档文件并调用本地 OCR 服务，把识别文本写入 ocr_text。
     private void applyOcr(MedicalReport report) {
-        File file = uploadFileUtil.resolve(report.getFilePath());
+        File file = resolveReportFile(report.getFilePath());
         if (!file.exists()) {
             throw new BusinessException("报告文件不存在，无法识别");
         }
@@ -218,6 +223,15 @@ public class ReportServiceImpl implements ReportService {
         MedicalReport report = getDetail(id, userId);
         reportMapper.deleteById(id);
         // 磁盘文件删除失败不影响归档记录清理
-        FileUtil.del(uploadFileUtil.resolve(report.getFilePath()));
+        FileUtil.del(resolveReportFile(report.getFilePath()));
+    }
+
+    // 报告文件定位：新数据在独立报告目录下，历史数据仍在 upload/report 子目录，逐级回退兼容
+    private File resolveReportFile(String filePath) {
+        File file = uploadFileUtil.resolve(reportDir, filePath);
+        if (file.exists()) {
+            return file;
+        }
+        return uploadFileUtil.resolve(filePath);
     }
 }

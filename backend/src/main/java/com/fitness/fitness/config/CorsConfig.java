@@ -1,17 +1,27 @@
 package com.fitness.fitness.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.util.Arrays;
+
 @Configuration
 public class CorsConfig implements WebMvcConfigurer {
+
+    // 跨域白名单：默认只放行本地 Vite，部署时用 FITNESS_CORS_ORIGINS 覆盖（逗号分隔）
+    @Value("${fitness.cors.origins:http://localhost:5173,http://127.0.0.1:5173}")
+    private String allowedOrigins;
+
     @Override
     public void addCorsMappings(CorsRegistry registry) {
+        String[] origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(item -> !item.isEmpty())
+                .toArray(String[]::new);
         registry.addMapping("/**")
-                // 开发环境允许 localhost / 127.0.0.1 / 局域网 IP 等任意来源
-                // 注：Vite 代理会透传浏览器 Origin，固定写 localhost 会导致 127.0.0.1 访问时 403
-                .allowedOriginPatterns("*")
+                .allowedOrigins(origins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowCredentials(true)
                 .maxAge(3600);

@@ -41,7 +41,7 @@ public class WebConfig implements WebMvcConfigurer {
                 .addPathPatterns("/admin/**", "/ai/knowledge/**");
         registry.addInterceptor(adminLogInterceptor)
                 .addPathPatterns("/admin/**", "/ai/knowledge/**");
-        // 体检报告目录不走静态直链，避免未登录可下载
+        // 新报告已存到 fitness.report-dir 独立目录；这里继续拦截历史数据在 /upload/report/** 的静态直链
         registry.addInterceptor(reportFileGuardInterceptor)
                 .addPathPatterns("/upload/report/**");
     }

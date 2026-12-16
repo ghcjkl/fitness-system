@@ -14,7 +14,7 @@
       <div class="panel-head">
         <div>
           <h3>上传报告</h3>
-          <p>支持 PDF 或图片，上传后可以预览和识别文字</p>
+          <p>支持 JPG / PNG 图片，上传后可以识别文字并生成解读</p>
         </div>
       </div>
 
@@ -22,7 +22,7 @@
         <el-upload
           drag
           class="uploader"
-          accept=".pdf,.jpg,.jpeg,.png"
+          accept=".jpg,.jpeg,.png"
           :auto-upload="false"
           :show-file-list="false"
           :on-change="handleFileChange"
@@ -30,7 +30,7 @@
           <div class="upload-inner">
             <span class="upload-icon"><app-icon name="upload" :size="24" /></span>
             <strong>{{ selected ? selected.name : '拖拽报告到这里，或点击选择文件' }}</strong>
-            <span>{{ selected ? formatSize(selected.size) + ' · 点击可重新选择' : '支持 PDF / JPG / PNG，单个不超过 50MB' }}</span>
+            <span>{{ selected ? formatSize(selected.size) + ' · 点击可重新选择' : '支持 JPG / PNG，单个不超过 10MB' }}</span>
           </div>
         </el-upload>
 
@@ -241,11 +241,11 @@ const handleFileChange = (uploadFile) => {
   const raw = uploadFile.raw
   if (!raw) return
   const ext = raw.name.substring(raw.name.lastIndexOf('.') + 1).toLowerCase()
-  if (!['pdf', 'jpg', 'jpeg', 'png'].includes(ext)) {
-    return ElMessage.warning('仅支持 PDF、JPG、JPEG、PNG 格式')
+  if (!['jpg', 'jpeg', 'png'].includes(ext)) {
+    return ElMessage.warning('仅支持 JPG、JPEG、PNG 图片，PDF 请先转成图片再上传')
   }
-  if (raw.size > 50 * 1024 * 1024) {
-    return ElMessage.warning('文件不能超过 50MB')
+  if (raw.size > 10 * 1024 * 1024) {
+    return ElMessage.warning('文件不能超过 10MB')
   }
   selected.value = raw
 }

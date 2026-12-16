@@ -21,12 +21,6 @@ public class JwtInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        // 放行登录、注册接口
-        String uri = request.getRequestURI();
-        if (uri.contains("/user/login") || uri.contains("/user/register")) {
-            return true;
-        }
-
         String token = request.getHeader("token");
         if (token == null || token.isEmpty()) {
             response.setContentType("application/json;charset=utf-8");

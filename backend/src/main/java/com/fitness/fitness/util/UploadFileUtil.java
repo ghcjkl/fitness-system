@@ -26,12 +26,22 @@ public class UploadFileUtil {
     private String basePath;
 
     /**
-     * 统一落盘入口：校验类型与大小后按子目录保存。
-     * @param subDir 相对子目录，如 20261216 或 report/3
-     * @return 相对路径（不含 /upload 前缀），如 report/3/uuid.pdf
+     * 统一落盘入口：校验类型与大小后按子目录保存到上传根目录。
+     * @param subDir 相对子目录，如 20261216
+     * @return 相对路径（不含 /upload 前缀），如 20261216/uuid.png
      */
     public String upload(MultipartFile file, String subDir, Set<String> allowedExts, long maxBytes)
             throws IOException {
+        return uploadTo(basePath, file, subDir, allowedExts, maxBytes);
+    }
+
+    /**
+     * 落盘到指定根目录，供需要独立存放的文件（如体检报告）复用同一套校验逻辑。
+     * @param rootDir 磁盘根目录，不会暴露为静态资源
+     * @return 相对路径，如 3/uuid.png
+     */
+    public String uploadTo(String rootDir, MultipartFile file, String subDir,
+                           Set<String> allowedExts, long maxBytes) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("请选择要上传的文件");
         }
@@ -48,7 +58,7 @@ public class UploadFileUtil {
         }
 
         String relativeDir = trimSlash(subDir);
-        String dirPath = rootPath() + relativeDir + "/";
+        String dirPath = rootPath(rootDir) + relativeDir + "/";
         FileUtil.mkdir(dirPath);
         String fileName = IdUtil.simpleUUID() + "." + ext;
         file.transferTo(new File(dirPath + fileName));
@@ -67,14 +77,21 @@ public class UploadFileUtil {
     }
 
     /**
-     * 把相对路径还原为磁盘文件，供读取与删除；调用方无需再关心上传根目录。
+     * 把相对路径还原为上传根目录下的磁盘文件。
      */
     public File resolve(String relativePath) {
-        return new File(rootPath() + trimSlash(relativePath));
+        return resolve(basePath, relativePath);
     }
 
-    private String rootPath() {
-        return basePath.endsWith("/") || basePath.endsWith("\\") ? basePath : basePath + "/";
+    /**
+     * 把相对路径还原为指定根目录下的磁盘文件，供独立目录存储使用。
+     */
+    public File resolve(String rootDir, String relativePath) {
+        return new File(rootPath(rootDir) + trimSlash(relativePath));
+    }
+
+    private String rootPath(String dir) {
+        return dir.endsWith("/") || dir.endsWith("\\") ? dir : dir + "/";
     }
 
     private String trimSlash(String dir) {

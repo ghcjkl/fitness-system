@@ -25,7 +25,7 @@
 - 方案生成链路：热量与三大营养素计算 → 检索知识 → LLM 生成 → 格式规整与结构校验 → 不合格回退本地模板
 - 健康问答：同步接口 + RabbitMQ 异步任务（失败自动进入死信队列）
 - RAG 检索链路：MySQL 向量召回（`RAG_RECALL_K`）→ bge-reranker 精排（`RAG_RERANK_K`）→ 拼 Prompt → LLM 生成
-- 体检报告上传、OCR 识别（图片）、AI 解读与解读历史留档
+- 体检报告上传（仅 JPG / PNG，≤10MB）、OCR 识别、AI 解读与解读历史留档；报告存放在独立目录，不支持静态直链
 - 多轮会话（Dify Chatflow 可选，调用失败自动回退本地 RAG）
 - 知识库管理：文档上传、自动切块、向量入库、切块查看与删除；空库首次启动自动灌入内置知识
 - Prompt 外置在 `ai/app/prompts/*.txt`，调整话术不需要改代码
@@ -182,7 +182,9 @@ npm run dev
 | AI 服务地址 | `backend/src/main/resources/application.yml` | `ai.server.url`，默认 `http://127.0.0.1:8000` |
 | Dify API Key | 环境变量 `DIFY_API_KEY` | 留空则只用本地 RAG |
 | RabbitMQ | `backend/src/main/resources/application.yml` | 可用 `RABBITMQ_HOST` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` 覆盖；未启动时异步问答降级为同步执行 |
-| 上传目录 | `fitness.upload-dir` | 默认 `D:/fitness_upload/`，可用环境变量覆盖 |
+| 上传目录 | `fitness.upload-dir` | 默认 `D:/fitness_upload/`，可用环境变量 `FITNESS_UPLOAD_DIR` 覆盖 |
+| 报告目录 | `fitness.report-dir` | 默认 `D:/fitness_report/`，体检报告单独存放、不映射静态资源，可用 `FITNESS_REPORT_DIR` 覆盖 |
+| 跨域白名单 | `fitness.cors.origins` | 默认 `http://localhost:5173,http://127.0.0.1:5173`，可用 `FITNESS_CORS_ORIGINS` 覆盖 |
 | LLM 密钥 | `ai/.env` | `LLM_API_KEY`，**不要提交到仓库** |
 | AI 数据库 | `ai/.env` | `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_DATABASE` |
 | 检索接口令牌 | `ai/.env` 与后端 `application.yml` | `RAG_API_TOKEN` 与 `fitness.ai.rag-token` 必须一致；两边都留空则不校验 |
@@ -201,7 +203,7 @@ npm run dev
 | 大模型（LLM） | 使用模板生成回答，返回 `engine=template-rag-v1` |
 | RabbitMQ | 异步问答接口降级为同步执行 |
 | Dify | 回退本地 RAG |
-| OCR 依赖或引擎 | 报告仍可归档，状态标记为 `FAILED`，可稍后重试识别；OCR 仅支持图片，PDF 需先转图片 |
+| OCR 依赖或引擎 | 报告仍可归档，状态标记为 `FAILED`，可稍后重试识别；OCR 仅支持图片，PDF 在上传阶段即被拒绝，需先转成图片 |
 
 ## 说明
 
