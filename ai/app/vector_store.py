@@ -1,20 +1,21 @@
 # -*- coding: utf-8 -*-
-"""向量检索：知识分块 + 本地 bge 编码 + numpy 余弦相似度。
+"""向量检索：知识块载入 + 本地 bge 编码 + numpy 余弦相似度。
 
 设计要点：
-- 知识库来自 knowledge.KNOWLEDGE，按句号/分号切块并拼接，块与块之间保留少量重叠；
-- 编码使用本地 BAAI/bge-small-zh-v1.5，向量归一化后用点积即余弦相似度；
-- 索引落盘到 data/vector_index.npy + data/vector_index.json，知识库或模型变化时自动重建；
+- 知识块优先来自 MySQL（kb_chunk），数据库不可用或为空时退回 knowledge.py；
+- 已存向量直接解码使用，缺失向量才调用模型编码并回写数据库；
+- 索引落盘到 data/vector_index.npy + data/vector_index.json，签名变化自动重建；
 - 模型不可用时 search() 返回 None，由上层 rag.py 降级为关键词检索。
 """
 import hashlib
 import json
 import logging
 import os
-import re
 import threading
 from typing import Any, Dict, List, Optional
 
+from . import db
+from .ingest import split_text
 from .knowledge import KNOWLEDGE
 
 logger = logging.getLogger("fitness_ai.vector")
@@ -22,11 +23,7 @@ logger = logging.getLogger("fitness_ai.vector")
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_DIR = os.getenv("EMBED_MODEL_PATH") or os.path.join(BASE_DIR, "models", "bge-small-zh-v1.5")
 INDEX_DIR = os.getenv("RAG_INDEX_DIR") or os.path.join(BASE_DIR, "data")
-CHUNK_SIZE = int(os.getenv("RAG_CHUNK_SIZE") or 180)
-CHUNK_OVERLAP = int(os.getenv("RAG_CHUNK_OVERLAP") or 20)
 MIN_SCORE = float(os.getenv("RAG_MIN_SCORE") or 0.30)
-
-_SENTENCE_RE = re.compile(r"(?<=[。；;！!？?])")
 
 _model = None
 _model_failed = False
@@ -37,50 +34,54 @@ _chunks: List[Dict[str, Any]] = []
 _index_signature = ""
 
 
-def _split_chunks(text: str) -> List[str]:
-    """按句子切块，块长不超过 CHUNK_SIZE，相邻块保留 CHUNK_OVERLAP 字重叠。"""
-    sentences = [s for s in _SENTENCE_RE.split(text) if s and s.strip()]
-    if not sentences:
-        return []
-    chunks: List[str] = []
-    current = ""
-    for sentence in sentences:
-        if len(current) + len(sentence) <= CHUNK_SIZE:
-            current += sentence
-            continue
-        if current:
-            chunks.append(current)
-            tail = current[-CHUNK_OVERLAP:] if CHUNK_OVERLAP > 0 else ""
-            current = tail + sentence
-        else:
-            current = sentence
-        # 单句本身超长时继续按定长切分，避免生成过大块
-        while len(current) > CHUNK_SIZE:
-            chunks.append(current[:CHUNK_SIZE])
-            current = current[CHUNK_SIZE - CHUNK_OVERLAP:]
-    if current.strip():
-        chunks.append(current)
-    return chunks
-
-
-def _build_chunks() -> List[Dict[str, Any]]:
+def _knowledge_chunks() -> List[Dict[str, Any]]:
     chunks: List[Dict[str, Any]] = []
     for entry in KNOWLEDGE:
-        pieces = _split_chunks(entry["content"]) or [entry["content"]]
-        for i, piece in enumerate(pieces):
+        pieces = split_text(entry["content"]) or [entry["content"].strip()]
+        for piece in pieces:
             chunks.append({
                 "id": entry["id"],
                 "title": entry["title"],
-                "chunk_id": "%s#%d" % (entry["id"], i),
-                # 标题参与编码，提升“减脂怎么吃”这类问法与正文的匹配度
-                "text": piece.strip(),
-                "embed_text": "%s：%s" % (entry["title"], piece.strip()),
+                "text": piece,
+                "embed_text": "%s：%s" % (entry["title"], piece),
+                "embedding": None,
             })
     return chunks
 
 
+def _db_chunks() -> List[Dict[str, Any]]:
+    if not db.available():
+        return []
+    try:
+        rows = db.all_chunks()
+    except Exception as exc:  # noqa: BLE001 数据库异常时退回内置知识
+        logger.warning("读取知识块失败，退回内置知识: %s", exc)
+        return []
+    chunks: List[Dict[str, Any]] = []
+    for row in rows:
+        title = row.get("title") or row.get("doc_title") or ""
+        chunks.append({
+            "id": "doc-%d#%d" % (row["document_id"], row["seq"]),
+            "title": title,
+            "text": row["content"],
+            "embed_text": "%s：%s" % (title, row["content"]),
+            "embedding": row.get("embedding"),
+            "db_id": row.get("id"),
+        })
+    return chunks
+
+
+def _build_chunks() -> List[Dict[str, Any]]:
+    chunks = _db_chunks()
+    return chunks or _knowledge_chunks()
+
+
 def _signature(chunks: List[Dict[str, Any]]) -> str:
-    raw = json.dumps(chunks, ensure_ascii=False, sort_keys=True)
+    raw = "|".join(
+        "%s:%s" % (c["id"], hashlib.md5(c["text"].encode("utf-8")).hexdigest())
+        for c in chunks
+    )
+    raw += "|" + os.path.basename(MODEL_DIR)
     return hashlib.md5(raw.encode("utf-8")).hexdigest()
 
 
@@ -112,6 +113,18 @@ def _load_model():
     return _model
 
 
+def encode_texts(texts: List[str]):
+    """批量编码并归一化；模型不可用时返回 None。"""
+    model = _load_model()
+    if model is None or not texts:
+        return None
+    try:
+        return model.encode(texts, normalize_embeddings=True)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("文本编码失败: %s", exc)
+        return None
+
+
 def _load_index_files():
     """尝试读取磁盘索引，返回 (matrix, chunks) 或 (None, None)。"""
     npz_path = os.path.join(INDEX_DIR, "vector_index.npy")
@@ -136,16 +149,45 @@ def _save_index(matrix, chunks: List[Dict[str, Any]], signature: str) -> None:
     try:
         import numpy as np
 
+        meta_chunks = [
+            {key: value for key, value in chunk.items() if key not in ("embedding", "db_id")}
+            for chunk in chunks
+        ]
         os.makedirs(INDEX_DIR, exist_ok=True)
         np.save(os.path.join(INDEX_DIR, "vector_index.npy"), matrix)
         with open(os.path.join(INDEX_DIR, "vector_index.json"), "w", encoding="utf-8") as fp:
             json.dump({
                 "model": MODEL_DIR,
                 "signature": signature,
-                "chunks": chunks,
+                "chunks": meta_chunks,
             }, fp, ensure_ascii=False)
     except Exception as exc:  # noqa: BLE001 落盘失败不影响在线检索
         logger.warning("向量索引写入失败（不影响本次检索）: %s", exc)
+
+
+def _matrix_from_db(chunks: List[Dict[str, Any]]):
+    """数据库里向量齐全时直接解码，避免重复编码。"""
+    import numpy as np
+
+    values = []
+    for chunk in chunks:
+        embedding = chunk.get("embedding")
+        if embedding is None:
+            return None
+        values.append(np.frombuffer(bytes(embedding), dtype=np.float32))
+    try:
+        return np.vstack(values)
+    except ValueError:
+        return None
+
+
+def _persist_embeddings(chunks: List[Dict[str, Any]], matrix) -> None:
+    pairs = []
+    for i, chunk in enumerate(chunks):
+        if chunk.get("embedding") is None and chunk.get("db_id"):
+            pairs.append((matrix[i].astype("float32").tobytes(), chunk["db_id"]))
+    if pairs:
+        db.update_embeddings(pairs)
 
 
 def _ensure_index(model):
@@ -153,20 +195,61 @@ def _ensure_index(model):
     global _matrix, _chunks, _index_signature
     with _index_lock:
         chunks = _build_chunks()
+        if not chunks:
+            return None, []
         signature = _signature(chunks)
         if _matrix is not None and _index_signature == signature:
             return _matrix, _chunks
+
         matrix, cached_chunks = _load_index_files()
-        if matrix is not None:
-            cached_signature = _signature(cached_chunks)
-            if cached_signature == signature:
-                _matrix, _chunks, _index_signature = matrix, cached_chunks, signature
-                return _matrix, _chunks
-        vectors = model.encode([c["embed_text"] for c in chunks], normalize_embeddings=True)
-        _matrix, _chunks, _index_signature = vectors, chunks, signature
-        _save_index(vectors, chunks, signature)
+        if matrix is not None and _signature(cached_chunks) == signature:
+            _matrix, _chunks, _index_signature = matrix, cached_chunks, signature
+            return _matrix, _chunks
+
+        matrix = _matrix_from_db(chunks)
+        if matrix is None:
+            vectors = model.encode([c["embed_text"] for c in chunks], normalize_embeddings=True)
+            matrix = _as_float32(vectors)
+            _persist_embeddings(chunks, matrix)
+
+        _matrix, _chunks, _index_signature = matrix, chunks, signature
+        _save_index(matrix, chunks, signature)
         logger.info("向量索引重建完成，共 %d 个知识块", len(chunks))
         return _matrix, _chunks
+
+
+def _as_float32(vectors):
+    import numpy as np
+
+    return np.asarray(vectors, dtype=np.float32)
+
+
+def invalidate() -> None:
+    """知识库变更后调用，下次检索自动重建。"""
+    global _matrix, _chunks, _index_signature
+    with _index_lock:
+        _matrix = None
+        _chunks = []
+        _index_signature = ""
+
+
+def _hits_from_index(chunks, scores, top_k: int) -> List[Dict[str, Any]]:
+    import numpy as np
+
+    order = np.argsort(-scores)[:max(1, top_k)]
+    hits = []
+    for i in order:
+        score = float(scores[i])
+        if score < MIN_SCORE:
+            continue
+        chunk = {
+            key: value
+            for key, value in dict(chunks[int(i)]).items()
+            if key not in ("embedding", "db_id", "embed_text")
+        }
+        chunk["score"] = round(score, 4)
+        hits.append(chunk)
+    return hits
 
 
 def search(query: str, top_k: int = 4) -> Optional[List[Dict[str, Any]]]:
@@ -178,45 +261,67 @@ def search(query: str, top_k: int = 4) -> Optional[List[Dict[str, Any]]]:
     if model is None:
         return None
     try:
-        import numpy as np
-
         matrix, chunks = _ensure_index(model)
         if matrix is None or len(chunks) == 0:
             return None
         vector = model.encode([query], normalize_embeddings=True)[0]
         scores = matrix @ vector
-        order = np.argsort(-scores)[:max(1, top_k)]
-        hits = []
-        for i in order:
-            score = float(scores[i])
-            if score < MIN_SCORE:
-                continue
-            chunk = dict(chunks[int(i)])
-            chunk["score"] = round(score, 4)
-            hits.append(chunk)
-        return hits or None
+        return _hits_from_index(chunks, scores, top_k) or None
     except Exception as exc:  # noqa: BLE001 检索失败交给上层降级
         logger.warning("向量检索失败，降级为关键词检索: %s", exc)
         return None
 
 
-def encode(texts: List[str]) -> Optional[Any]:
-    """对外提供文本向量化，供 MySQL 知识库入库与检索复用同一模型。"""
-    model = _load_model()
-    if model is None:
+def keyword_hits(text: str, top_k: int = 4) -> Optional[List[Dict[str, Any]]]:
+    """关键词兜底：标题命中加权 + 查询二元组覆盖率。"""
+    query = (text or "").strip().lower()
+    if not query:
         return None
-    try:
-        return model.encode(texts, normalize_embeddings=True)
-    except Exception as exc:  # noqa: BLE001 编码失败由调用方降级
-        logger.warning("文本向量化失败: %s", exc)
+    chunks = _build_chunks()
+    if not chunks:
         return None
+    grams = {
+        query[i:i + 2]
+        for i in range(len(query) - 1)
+        if len(query[i:i + 2].strip()) == 2
+    }
+    scored = []
+    for chunk in chunks:
+        title = (chunk.get("title") or "").lower()
+        body = title + chunk["text"].lower()
+        score = sum(0.5 for gram in grams if gram in body)
+        if title and title in query:
+            score += 3
+        if score > 0:
+            scored.append((score, chunk))
+    if not scored:
+        return None
+    scored.sort(key=lambda pair: -pair[0])
+
+    hits, seen = [], set()
+    for score, chunk in scored:
+        if chunk["id"] in seen:
+            continue
+        seen.add(chunk["id"])
+        hits.append({
+            "id": chunk["id"],
+            "title": chunk["title"],
+            "text": chunk["text"],
+            "score": round(score, 2),
+        })
+        if len(hits) >= top_k:
+            break
+    return hits or None
 
 
 def status() -> Dict[str, Any]:
     """供 /health 展示，不触发模型加载。"""
+    database = db.stats()
     return {
         "embedding_model": os.path.basename(MODEL_DIR),
         "model_available": os.path.isdir(MODEL_DIR),
         "index_ready": os.path.isfile(os.path.join(INDEX_DIR, "vector_index.npy")),
         "loaded": _matrix is not None,
+        "chunks_in_memory": len(_chunks),
+        "database": database,
     }

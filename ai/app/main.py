@@ -2,17 +2,13 @@
 """FitnessAI RAG 服务。
 
 对外接口（与 Java 后端 AiHttpUtil 保持一致）：
-- GET  /health                          健康检查（含 MySQL、向量模型、rerank 状态）
-- POST /rag/chat                        健康问答   body: {question, health}
-- POST /rag/retrieve                    只检索不生成，供 Dify 前置检索
-- POST /rag/plan/diet                   饮食方案
-- POST /rag/plan/sport                  运动方案
-- POST /knowledge/upload                上传知识文档，解析切块并写入 MySQL
-- GET  /knowledge/documents             分页查询知识文档
-- GET  /knowledge/documents/{id}/chunks 查看文档切块
-- DELETE /knowledge/documents/{id}      删除文档及其切块
+- GET  /health            健康检查（含向量索引与大模型配置状态）
+- POST /rag/chat          健康问答   body: {question, health}
+- POST /rag/plan/diet     饮食方案   body: {health, planType, remark}
+- POST /rag/plan/sport    运动方案   body: {health, planType, remark}
+返回统一包含 answer(string) 与 sources(list)，Java 侧直接读取这两个字段。
 """
-import logging
+import json
 import os
 import sys
 
@@ -22,22 +18,31 @@ if __name__ == "__main__" and not __package__:
     __package__ = "app"
 
 from typing import Any, Dict, Optional
+from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import db, knowledge_store, llm, reranker, vector_store
+from . import db, knowledge_api, llm, ocr, reranker, vector_store
 from .rag import answer_question, build_diet_plan, build_sport_plan, retrieve_context
 
-logger = logging.getLogger("fitness_ai.main")
 
-app = FastAPI(
-    title="FitnessAI RAG Service",
-    version="0.4.0",
-    description="MySQL 知识库 + 向量检索 + rerank 精排 + 在线大模型问答与方案生成",
-)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """建表并在空库时迁移内置知识，失败不影响问答主流程。"""
+    if db.init_schema():
+        try:
+            db.seed_if_empty()
+        except Exception as exc:  # noqa: BLE001 迁移失败仍可启动
+            print("内置知识迁移失败:", exc)
+    yield
+
+
+app = FastAPI(title="FitnessAI RAG Service", version="0.4.0", description="本地健康知识库向量检索 + 在线大模型问答与方案生成", lifespan=lifespan)
+
+app.include_router(knowledge_api.router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -60,14 +65,26 @@ class PlanRequest(BaseModel):
 
 class RetrieveRequest(BaseModel):
     question: str
+    # Dify 的变量可能是 JSON 字符串，这里同时兼容对象和字符串
+    health: Optional[Any] = None
 
 
-@app.on_event("startup")
-def startup() -> None:
-    try:
-        db.ensure_schema()
-    except Exception as exc:  # noqa: BLE001 MySQL 未启动时不阻断服务
-        logger.warning("MySQL 初始化失败，知识库接口暂不可用: %s", exc)
+def _normalize_health(value: Any) -> Dict[str, Any]:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return value if isinstance(value, dict) else {}
+
+
+RAG_API_TOKEN = os.getenv("RAG_API_TOKEN") or ""
+
+
+def check_rag_token(x_rag_token: Optional[str] = Header(default=None, alias="X-RAG-Token")) -> None:
+    """可选令牌：RAG_API_TOKEN 为空时不校验，便于本机联调。"""
+    if RAG_API_TOKEN and x_rag_token != RAG_API_TOKEN:
+        raise HTTPException(status_code=401, detail="RAG 接口令牌无效")
 
 
 @app.get("/health")
@@ -80,7 +97,7 @@ def health() -> Dict[str, Any]:
         "llm_model": llm.model_name(),
         "vector": vector_store.status(),
         "rerank": reranker.status(),
-        "knowledge": knowledge_store.status(),
+        "ocr": ocr.status(),
     }
 
 
@@ -90,8 +107,21 @@ def rag_chat(req: ChatRequest) -> Dict[str, Any]:
 
 
 @app.post("/rag/retrieve")
-def rag_retrieve(req: RetrieveRequest) -> Dict[str, Any]:
-    return retrieve_context(req.question)
+def rag_retrieve(req: RetrieveRequest, _: None = Depends(check_rag_token)) -> Dict[str, Any]:
+    """只检索不生成，供 Dify 工作流的 HTTP 节点调用。"""
+    return retrieve_context(req.question, _normalize_health(req.health))
+
+
+@app.post("/rag/retrieve/form")
+def rag_retrieve_form(question: str = Form(...), _: None = Depends(check_rag_token)) -> Dict[str, Any]:
+    """form-data 版本，方便 Dify 直接选择变量，避免手动拼 JSON。"""
+    return retrieve_context(question, {})
+
+
+@app.post("/rag/retrieve/query")
+def rag_retrieve_query(question: str, _: None = Depends(check_rag_token)) -> Dict[str, Any]:
+    """查询参数版本，供 HTTP 节点把变量放在 URL 参数里。"""
+    return retrieve_context(question, {})
 
 
 @app.post("/rag/plan/diet")
@@ -104,44 +134,19 @@ def rag_plan_sport(req: PlanRequest) -> Dict[str, Any]:
     return build_sport_plan(req.health or {}, req.remark or "")
 
 
-@app.post("/knowledge/upload")
-async def knowledge_upload(file: UploadFile = File(...), title: Optional[str] = Form(None)) -> Dict[str, Any]:
+@app.post("/ocr/recognize")
+async def ocr_recognize(file: UploadFile = File(...),
+                        _: None = Depends(check_rag_token)) -> Dict[str, Any]:
+    """体检报告图片识别，供 Java 端 ReportServiceImpl 调用。"""
     raw = await file.read()
     try:
-        return knowledge_store.upload_document(file.filename or "未命名.txt", raw, title)
+        return ocr.recognize(raw, file.filename or "report.png")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     except Exception as exc:  # noqa: BLE001 统一返回可读错误
-        logger.exception("知识文档上传失败")
-        raise HTTPException(status_code=500, detail="知识文档上传失败: %s" % exc)
-
-
-@app.get("/knowledge/documents")
-def knowledge_documents(pageNum: int = 1, pageSize: int = 10, keyword: Optional[str] = None) -> Dict[str, Any]:
-    try:
-        return knowledge_store.list_documents(pageNum, pageSize, keyword)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=500, detail="查询知识库失败: %s" % exc)
-
-
-@app.get("/knowledge/documents/{document_id}/chunks")
-def knowledge_chunks(document_id: int) -> Dict[str, Any]:
-    try:
-        return knowledge_store.get_chunks(document_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=500, detail="查询切块失败: %s" % exc)
-
-
-@app.delete("/knowledge/documents/{document_id}")
-def knowledge_delete(document_id: int) -> Dict[str, Any]:
-    try:
-        return knowledge_store.delete_document(document_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=500, detail="删除文档失败: %s" % exc)
+        raise HTTPException(status_code=500, detail="OCR 识别失败: %s" % exc)
 
 
 if __name__ == "__main__":

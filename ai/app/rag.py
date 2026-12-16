@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
-"""RAG 引擎：MySQL 知识库向量检索（bge + numpy 余弦）+ rerank 精排 + 在线大模型生成。
+"""RAG 引擎：向量检索（bge + numpy 余弦）+ 在线大模型生成。
 
-/rag/chat 链路：问题向量化 → 从 MySQL 召回知识块 → rerank → 拼装健康档案与资料 → 调用模型；
-MySQL 或模型不可用时逐级降级，对外 JSON 结构保持不变。
-build_diet_plan / build_sport_plan 沿用原有模板逻辑，不受影响。
+- /rag/chat：问题向量化召回知识块 → 拼装健康档案与资料 → 调用 OpenAI 兼容模型；
+- /rag/plan/diet、/rag/plan/sport：先算热量与宏量目标 → 检索知识 → 让模型按前端解析格式输出
+  → 结构校验 → 不合格或调用失败时回退本地模板；
+- 两条链路对外 JSON 结构保持一致，Java 侧只读 answer 与 sources。
 """
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
-from . import knowledge_store, llm, reranker, vector_store
+from . import llm, prompt_loader, reranker, vector_store
 from .knowledge import KNOWLEDGE
 
 logger = logging.getLogger("fitness_ai.rag")
@@ -22,6 +23,24 @@ SPICY = ("辣",)
 VEG = ("素食", "不吃肉", "全素", "纯素")
 
 DEFAULT_IDS = ("kb-013", "kb-001", "kb-008")
+
+# 与 AiPlan.vue 的 parsePlan 保持一致：早餐 25% / 午餐 35% / 晚餐 30% / 加餐 10%
+MEAL_SPLIT: Tuple[Tuple[str, int], ...] = (
+    ("早餐", 25),
+    ("午餐", 35),
+    ("晚餐", 30),
+    ("加餐", 10),
+)
+
+PLAN_LABELS = ("你的健康档案", "每日目标", "执行要点", "针对你的忌口/健康状况", "需要特别注意")
+BULLET_SECTIONS = ("执行要点", "针对你的忌口/健康状况", "需要特别注意")
+MEAL_LINE_RE = re.compile(
+    r"^(早餐|午餐|晚餐|加餐)\s*[（(]\s*约?\s*(\d+)\s*%\s*[，,]\s*约?\s*([\d,]+)\s*kcal\s*[）)]\s*(.*)$"
+)
+DAY_LINE_RE = re.compile(r"^周[一二三四五六日]\s+\S")
+
+
+# ---------------------------------------------------------------- 基础工具
 
 
 def _num(health: Dict[str, Any], key: str) -> Optional[float]:
@@ -63,9 +82,19 @@ def _bmi_note(bmi: Optional[float]) -> str:
     return "肥胖"
 
 
+def _goal(health: Dict[str, Any]) -> str:
+    raw = str(health.get("target") or "")
+    for goal in ("减脂", "增肌", "塑形", "养生"):
+        if goal in raw:
+            return goal
+    if "减重" in raw or "减肥" in raw:
+        return "减脂"
+    return "塑形"
+
+
 def _profile_summary(health: Dict[str, Any]) -> str:
     if not health:
-        return "你还没有填写健康档案，以下建议为通用版本。"
+        return "你的健康档案信息较少，以下建议为通用版本。"
     parts = []
     if health.get("age"):
         parts.append("%s岁" % health.get("age"))
@@ -97,8 +126,26 @@ def _has(text: str, words) -> bool:
     return any(word in text for word in words)
 
 
+def _injury_rules(injury: str) -> List[str]:
+    rules = []
+    if _has(injury, ("膝", "半月板", "髌")):
+        rules.append("膝关节：避免跳跃、深蹲跳、长距离跑步和箭步蹲，改用腿举、臀桥、椭圆机、游泳。")
+    if _has(injury, ("腰", "腰椎", "间盘")):
+        rules.append("腰背：避免硬拉、弯腰划船和负重转体，改用坐姿划船、鸟狗式、臀桥。")
+    if _has(injury, ("肩", "肩袖")):
+        rules.append("肩部：避免颈后推举和大重量卧推，改用器械推胸和轻重量侧平举，注意肩胛稳定。")
+    if _has(injury, ("踝", "脚踝")):
+        rules.append("踝关节：避免跳绳和变向跑，改用固定单车和椭圆机。")
+    if injury and not rules:
+        rules.append("旧伤部位避免高冲击和大幅负重，训练前充分热身，疼痛加重立即停止。")
+    return rules
+
+
+# ---------------------------------------------------------------- 检索
+
+
 def retrieve(text: str, k: int = 3) -> List[Dict[str, Any]]:
-    """轻量检索：标签命中为主，标题二元组为辅。"""
+    """轻量关键词检索：标签命中为主，标题二元组为辅（向量不可用时兜底）。"""
     text = text or ""
     scored = []
     for entry in KNOWLEDGE:
@@ -120,15 +167,92 @@ def retrieve(text: str, k: int = 3) -> List[Dict[str, Any]]:
     return picked
 
 
+def _retrieve_docs(question: str, health: Dict[str, Any], k: int = 4):
+    """优先向量召回，模型不可用或无命中时退回关键词检索，返回 (文档列表, 检索方式)。
+
+    精排开启时先按 RAG_RECALL_K 多召回一批候选，再由 bge-reranker 重新打分截到 k 条；
+    模型缺失或推理失败时自动退回原始排序，检索方式仍标记为 bge。
+    """
+    recall_k = max(k, reranker.recall_k()) if reranker.enabled() else k
+    hits = vector_store.search(question, top_k=recall_k)
+    if hits:
+        docs, seen = [], set()
+        for hit in hits:
+            if hit["id"] in seen:
+                continue
+            seen.add(hit["id"])
+            docs.append({"id": hit["id"], "title": hit["title"], "content": hit["text"]})
+        if docs:
+            ranked, done = reranker.rerank(question, docs, top_k=k)
+            return ranked, "bge+rerank" if done else "bge"
+    query = question + " " + _context_text(health)
+    hits = vector_store.keyword_hits(query, top_k=4)
+    if hits:
+        return [
+            {"id": hit["id"], "title": hit["title"], "content": hit["text"]}
+            for hit in hits
+        ], "keyword"
+    entries = retrieve(query, k=3)
+    docs = [{"id": e["id"], "title": e["title"], "content": e["content"]} for e in entries]
+    return docs, "keyword"
+
+
 def _sources(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """来源去重：同一知识条目可能命中多个块，对外只展示一次。"""
-    result, seen = [], set()
-    for entry in entries:
-        if entry["id"] in seen:
-            continue
-        seen.add(entry["id"])
-        result.append({"id": entry["id"], "title": entry["title"]})
-    return result
+    return [{"id": e["id"], "title": e["title"]} for e in entries]
+
+
+def _retrieve_for_plan(health: Dict[str, Any], remark: str, goal: str,
+                       plan_type: str, k: int = 4):
+    parts = [goal]
+    if plan_type == "diet":
+        parts += ["饮食", "热量", "蛋白质", "主食", "加餐"]
+    else:
+        parts += ["训练", "力量", "有氧", "恢复"]
+    parts += [str(health.get(key) or "") for key in ("disease", "dietAvoid", "allergy", "oldInjury")]
+    parts.append(remark or "")
+    return _retrieve_docs(" ".join(p for p in parts if p), health, k=k)
+
+
+def retrieve_context(question: str, health: Dict[str, Any], k: int = 4) -> Dict[str, Any]:
+    """只做检索，返回拼接好的上下文与来源，供 Dify 等外部编排调用。
+
+    与 /rag/chat 使用同一套「向量 → 关键词 → 内置知识」降级逻辑，
+    不调用大模型，生成交给调用方（Dify 的 LLM 节点）。
+    """
+    docs, retrieval = _retrieve_docs(question, health or {}, k=k)
+    context = "\n".join("[%s %s] %s" % (d["id"], d["title"], d["content"]) for d in docs)
+    return {"context": context, "sources": _sources(docs), "retrieval": retrieval}
+
+
+# ---------------------------------------------------------------- 问答
+
+
+SYSTEM_PROMPT = prompt_loader.load("qa_system")
+
+DISCLAIMER = "以上为基于本地知识库的一般性建议，不能替代医生诊断；如有明显不适请及时就医。"
+
+
+def _health_prompt(health: Dict[str, Any]) -> str:
+    if not health:
+        return "用户未填写健康档案，请给通用建议。"
+    lines = [_profile_summary(health)]
+    extra = (("disease", "既往疾病"), ("allergy", "过敏史"), ("oldInjury", "运动旧伤"), ("dietAvoid", "饮食忌口"))
+    for key, label in extra:
+        value = str(health.get(key) or "").strip()
+        if value:
+            lines.append("%s：%s" % (label, value))
+    return "\n".join(lines)
+
+
+def _prompt_messages(question: str, health: Dict[str, Any], docs: List[Dict[str, Any]]):
+    refs = "\n".join("[%s %s] %s" % (d["id"], d["title"], d["content"]) for d in docs)
+    user = prompt_loader.render(
+        "qa_user",
+        profile=_health_prompt(health),
+        context=refs,
+        question=question or "健康咨询",
+    )
+    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
 def _cautions(health: Dict[str, Any], text: str) -> List[str]:
@@ -149,90 +273,6 @@ def _cautions(health: Dict[str, Any], text: str) -> List[str]:
     return tips
 
 
-SYSTEM_PROMPT = (
-    "你是「轻健身」App 的专业健身与营养教练，回答必须使用简体中文。\n"
-    "规则：\n"
-    "1. 只依据提供的【知识资料】和【用户健康档案】作答，资料没有覆盖的内容不要编造，可以说明知识库暂无相关内容。\n"
-    "2. 建议要具体可执行（吃什么、吃多少、怎么练、练多久），并结合用户的目标、疾病、过敏和旧伤。\n"
-    "3. 涉及疾病、用药或明显不适时提醒及时就医，不做诊断、不推荐药物。\n"
-    "4. 输出纯文本，不要使用 Markdown 标题、表格或代码块；用“1. 2. 3.”分点，控制在 400 字以内。"
-)
-
-DISCLAIMER = "以上为基于本地知识库的一般性建议，不能替代医生诊断；如有明显不适请及时就医。"
-
-
-def _health_prompt(health: Dict[str, Any]) -> str:
-    if not health:
-        return "用户未填写健康档案，请给通用建议。"
-    lines = [_profile_summary(health)]
-    extra = (("disease", "既往疾病"), ("allergy", "过敏史"), ("oldInjury", "运动旧伤"), ("dietAvoid", "饮食忌口"))
-    for key, label in extra:
-        value = str(health.get(key) or "").strip()
-        if value:
-            lines.append("%s：%s" % (label, value))
-    return "\n".join(lines)
-
-
-def _retrieve_docs(question: str, health: Dict[str, Any]):
-    """优先从 MySQL 知识库召回，再做 rerank 精排，返回 (文档列表, 检索方式)。
-
-    召回条数由 RAG_RECALL_K 控制（默认 10），精排保留 RAG_RERANK_K 条（默认 5）。
-    MySQL 不可用或无命中时，退回本地静态知识的向量/关键词检索。
-    """
-    use_rerank = reranker.enabled()
-    recall_k = reranker.recall_k() if use_rerank else 4
-
-    docs, retrieval = [], "mysql"
-    try:
-        docs = knowledge_store.search(question, top_k=recall_k)
-    except Exception as exc:  # noqa: BLE001 数据库异常时保证问答可用
-        logger.warning("MySQL 知识检索失败，回退静态知识: %s", exc)
-
-    if not docs:
-        hits = vector_store.search(question, top_k=recall_k)
-        retrieval = "bge"
-        if hits:
-            seen = set()
-            for hit in hits:
-                key = hit.get("chunk_id") or hit["id"]
-                if key in seen:
-                    continue
-                seen.add(key)
-                docs.append({
-                    "id": hit["id"],
-                    "title": hit["title"],
-                    "content": hit["text"],
-                    "chunk_id": key,
-                })
-        if not docs:
-            query = question + " " + _context_text(health)
-            entries = retrieve(query, k=recall_k)
-            docs = [{"id": e["id"], "title": e["title"], "content": e["content"]} for e in entries]
-            retrieval = "keyword"
-
-    if use_rerank:
-        docs, reranked = reranker.rerank(question, docs, top_k=reranker.rerank_k())
-        if reranked:
-            retrieval += "+rerank"
-        else:
-            # 精排失败时按配置的保留条数截断，避免与 RAG_RERANK_K 不一致
-            docs = docs[:reranker.rerank_k()]
-    else:
-        docs = docs[:4]
-    return docs, retrieval
-
-
-def _prompt_messages(question: str, health: Dict[str, Any], docs: List[Dict[str, Any]]):
-    refs = "\n".join("[%s %s] %s" % (d["id"], d["title"], d["content"]) for d in docs)
-    user = (
-        "【用户健康档案】\n%s\n\n"
-        "【知识资料】\n%s\n\n"
-        "【用户问题】\n%s\n\n"
-        "请直接给出你的回答。" % (_health_prompt(health), refs, question or "健康咨询")
-    )
-    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
-
-
 def _template_answer(question: str, health: Dict[str, Any], docs: List[Dict[str, Any]]) -> str:
     lines = []
     summary = _profile_summary(health)
@@ -249,10 +289,6 @@ def _template_answer(question: str, health: Dict[str, Any], docs: List[Dict[str,
         for tip in tips:
             lines.append("- " + tip)
     lines.append("")
-    lines.append("参考依据：")
-    for doc in docs:
-        lines.append("- %s %s" % (doc["id"], doc["title"]))
-    lines.append("")
     lines.append(DISCLAIMER)
     return "\n".join(lines)
 
@@ -260,11 +296,13 @@ def _template_answer(question: str, health: Dict[str, Any], docs: List[Dict[str,
 def answer_question(question: str, health: Dict[str, Any]) -> Dict[str, Any]:
     health = health or {}
     question = (question or "").strip()
-    docs, retrieval = _retrieve_docs(question, health)
+    docs, retrieval = _retrieve_docs(question, health, k=4)
 
     answer = None
     if llm.is_configured():
-        answer = llm.chat(_prompt_messages(question, health, docs), temperature=0.5, max_tokens=900)
+        raw = llm.chat(_prompt_messages(question, health, docs), temperature=0.5, max_tokens=900)
+        if raw:
+            answer = _normalize(raw)
 
     if answer:
         return {
@@ -281,43 +319,276 @@ def answer_question(question: str, health: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def retrieve_context(question: str) -> Dict[str, Any]:
-    """只检索不生成，供 Dify 工作流前置检索使用。"""
-    docs, retrieval = _retrieve_docs(question, {})
-    context = "\n".join("[%s %s] %s" % (d["id"], d["title"], d["content"]) for d in docs)
+# ---------------------------------------------------------------- 营养计算
+
+
+def _meal_targets(calories: int) -> List[Tuple[str, int, int]]:
+    meals: List[Tuple[str, int, int]] = []
+    allocated = 0
+    for name, pct in MEAL_SPLIT:
+        value = int(round(calories * pct / 100.0 / 10) * 10)
+        allocated += value
+        meals.append((name, pct, value))
+    diff = calories - allocated
+    if diff:
+        name, pct, value = meals[-1]
+        meals[-1] = (name, pct, max(0, value + diff))
+    return meals
+
+
+def _targets(health: Dict[str, Any]) -> Dict[str, Any]:
+    weight = _num(health, "weight")
+    height = _num(health, "height")
+    age = _num(health, "age")
+    bmi = _bmi(health)
+    goal = _goal(health)
+    gender = _gender_text(health)
+
+    if weight and height and age:
+        offset = 5 if gender == "男" else -161
+        bmr = 10 * weight + 6.25 * height - 5 * age + offset
+    elif weight:
+        bmr = 22 * weight
+    else:
+        bmr = 1500
+    bmr = max(bmr, 900)
+    tdee = bmr * 1.375  # 轻度活动，避免高估日常消耗
+
+    ratio = {"减脂": 0.82, "增肌": 1.10, "塑形": 0.95, "养生": 1.0}[goal]
+    calories = tdee * ratio
+    if bmi is not None and bmi < 18.5 and goal == "减脂":
+        calories = tdee  # 偏瘦不做热量缺口
+    calories = max(calories, 1200 if gender == "女" else 1500)
+    calories = int(round(calories / 10) * 10)
+
+    ref_weight = weight or 60
+    if bmi is not None and bmi >= 28 and height:
+        ref_weight = min(ref_weight, (height / 100.0) ** 2 * 25)
+    protein_ratio = {"减脂": 1.8, "增肌": 2.0, "塑形": 1.6, "养生": 1.2}[goal]
+    protein = max(60, min(int(round(ref_weight * protein_ratio)), int(calories * 0.4 / 4)))
+
+    fat_ratio = {"减脂": 0.25, "增肌": 0.25, "塑形": 0.27, "养生": 0.28}[goal]
+    fat = max(int(round(calories * fat_ratio / 9)), int(round((weight or 60) * 0.6)))
+    rest = calories - protein * 4 - fat * 9
+    if rest < (weight or 60) * 2:
+        fat = max(30, int(round((calories - protein * 4 - (weight or 60) * 8) / 9)))
+        rest = calories - protein * 4 - fat * 9
+    carbs = max(int(round(rest / 4)), 50)
+
     return {
-        "context": context,
-        "sources": _sources(docs),
-        "retrieval": retrieval,
+        "goal": goal,
+        "calories": calories,
+        "protein": protein,
+        "fat": fat,
+        "carbs": carbs,
+        "bmi": bmi,
+        "meals": _meal_targets(calories),
     }
 
 
-def _calorie_target(health: Dict[str, Any]) -> int:
-    weight, height, age = _num(health, "weight"), _num(health, "height"), _num(health, "age")
-    if weight and height and age:
-        offset = 5 if _gender_text(health) == "男" else -161
-        bmr = 10 * weight + 6.25 * height - 5 * age + offset
-        target = bmr * 1.375
-        goal = str(health.get("target") or "")
-        if "减脂" in goal:
-            target -= 300
-        elif "增肌" in goal:
-            target += 300
-        return max(1200, int(round(target)))
-    return 2000
+def _target_line(targets: Dict[str, Any]) -> str:
+    return "每日目标：%d kcal｜蛋白质 %d g｜脂肪 %d g｜碳水 %d g" % (
+        targets["calories"], targets["protein"], targets["fat"], targets["carbs"]
+    )
 
 
-def _macros(health: Dict[str, Any], calories: int) -> Dict[str, int]:
-    weight = _num(health, "weight") or 60
-    goal = str(health.get("target") or "")
-    ratio = 1.8 if "增肌" in goal else (1.6 if "减脂" in goal else 1.4)
-    protein = int(round(weight * ratio))
-    fat = int(round(calories * 0.25 / 9))
-    carbs = max(0, int(round((calories - protein * 4 - fat * 9) / 4)))
-    return {"protein": protein, "fat": fat, "carbs": carbs}
+# ---------------------------------------------------------------- 输出规整与校验
+
+
+def _fix_meal_line(line: str) -> str:
+    match = MEAL_LINE_RE.match(line)
+    if not match:
+        return line
+    name, pct, kcal, tail = match.groups()
+    return "%s（约 %s%%，约 %s kcal）%s" % (name, pct, kcal, tail)
+
+
+def _normalize(raw: str) -> str:
+    """把模型输出改成前端 parsePlan 能识别的格式：去 Markdown、统一全角括号与冒号。"""
+    text = (raw or "").replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"```.*?```", "", text, flags=re.S)
+
+    lines: List[str] = []
+    in_bullets = False
+    for line in text.split("\n"):
+        line = line.strip()
+        line = re.sub(r"^#{1,6}\s*", "", line)
+        line = line.replace("**", "").replace("__", "")
+        if line.startswith(("- ", "* ", "+ ")):
+            line = "- " + line[2:].strip()
+        for label in PLAN_LABELS:
+            if line.startswith(label + ":") or line.startswith(label + "："):
+                line = label + "：" + line[len(label) + 1:]
+                break
+        if line.startswith("每日目标"):
+            line = line.replace("|", "｜")
+        line = _fix_meal_line(line)
+        if line.startswith("参考依据"):
+            break
+        bare = line.rstrip("：:")
+        if bare in BULLET_SECTIONS:
+            in_bullets = True
+            lines.append(bare + "：")
+            continue
+        if line.startswith("每周安排"):
+            in_bullets = False
+        elif in_bullets and line and not line.startswith("- "):
+            line = re.sub(r"^\d+[.、)）]\s*", "", line)
+            line = "- " + line
+        lines.append(line)
+
+    cleaned: List[str] = []
+    for line in lines:
+        if line or (cleaned and cleaned[-1]):
+            cleaned.append(line)
+    return "\n".join(cleaned).strip()
+
+
+def _split_tokens(raw: str) -> List[str]:
+    return [t.strip() for t in re.split(r"[、,，;；/／\s+和及与]+", raw or "") if t.strip()]
+
+
+def _allergy_tokens(health: Dict[str, Any]) -> List[str]:
+    raw = str(health.get("allergy") or "")
+    raw = re.sub(r"(过敏|不耐受|忌口|不能吃|不可以吃)", "", raw)
+    tokens = []
+    for token in _split_tokens(raw):
+        token = re.sub(r"^(对|吃|喝)", "", token)
+        if token:
+            tokens.append(token)
+    return tokens
+
+
+def _avoid_tokens(health: Dict[str, Any]) -> List[str]:
+    raw = str(health.get("dietAvoid") or "")
+    tokens = []
+    for token in _split_tokens(raw):
+        token = re.sub(r"^(不吃|不吃|少|忌|禁|无)", "", token)
+        if len(token) >= 2:
+            tokens.append(token)
+    return tokens
+
+
+def _food_section(text: str) -> str:
+    lines = text.split("\n")
+    start = None
+    for i, line in enumerate(lines):
+        if re.match(r"^(早餐|午餐|晚餐|加餐)（", line.strip()):
+            start = i
+            break
+    if start is None:
+        return text
+    out = []
+    for line in lines[start:]:
+        if line.startswith(("执行要点", "针对你的忌口", "需要特别注意")):
+            break
+        out.append(line)
+    return "\n".join(out)
+
+
+def _parse_target_line(text: str) -> Optional[Dict[str, int]]:
+    line = next((ln for ln in text.split("\n") if ln.startswith("每日目标：")), "")
+    if not line:
+        return None
+    kcal = re.search(r"([\d,]+)\s*kcal", line)
+    if not kcal:
+        return None
+    result = {"calories": int(kcal.group(1).replace(",", ""))}
+    for key, label in (("protein", "蛋白质"), ("fat", "脂肪"), ("carbs", "碳水")):
+        match = re.search(label + r"\s*(\d+)\s*g", line)
+        if not match:
+            return None
+        result[key] = int(match.group(1))
+    return result
+
+
+def _validate_diet(text: str, targets: Dict[str, Any], health: Dict[str, Any]) -> Tuple[bool, str]:
+    lines = [ln for ln in text.split("\n") if ln.strip()]
+    if len(lines) < 10:
+        return False, "行数不足"
+    if not lines[0] or len(lines[0]) > 30 or lines[0].startswith(("-", "每日目标")):
+        return False, "标题不合法"
+    if not any(ln.startswith("你的健康档案") for ln in lines[:4]):
+        return False, "缺少健康档案行"
+
+    parsed = _parse_target_line(text)
+    if not parsed:
+        return False, "每日目标缺失或格式错误"
+    if abs(parsed["calories"] - targets["calories"]) > targets["calories"] * 0.05:
+        return False, "每日热量与计算值偏差过大"
+    for key, label in (("protein", "蛋白质"), ("fat", "脂肪"), ("carbs", "碳水")):
+        if abs(parsed[key] - targets[key]) > 12:
+            return False, "%s与计算值偏差过大" % label
+
+    meal_sum = 0
+    for name, _, kcal in targets["meals"]:
+        pattern = "^" + name + r"（约\s*(\d+)%，约\s*([\d,]+)\s*kcal）"
+        match = re.search(pattern, text, re.M)
+        if not match:
+            return False, "缺少%s分区" % name
+        value = int(match.group(2).replace(",", ""))
+        if abs(value - kcal) > max(30, kcal * 0.15):
+            return False, "%s热量偏差过大" % name
+        meal_sum += value
+    if abs(meal_sum - targets["calories"]) > targets["calories"] * 0.12:
+        return False, "四餐热量之和与每日目标不符"
+
+    if len(re.findall(r"^- ", _food_section(text), re.M)) < 4:
+        return False, "餐次内容过少"
+    if "执行要点：" not in text:
+        return False, "缺少执行要点"
+
+    food_section = _food_section(text)
+    for token in _allergy_tokens(health) + _avoid_tokens(health):
+        if token in food_section:
+            return False, "包含需避开的食材：%s" % token
+    return True, ""
+
+
+def _validate_sport(text: str, targets: Dict[str, Any], health: Dict[str, Any]) -> Tuple[bool, str]:
+    lines = [ln for ln in text.split("\n") if ln.strip()]
+    if len(lines) < 8:
+        return False, "行数不足"
+    if not lines[0] or len(lines[0]) > 30:
+        return False, "标题不合法"
+    if not any(ln.startswith("你的健康档案") for ln in lines[:4]):
+        return False, "缺少健康档案行"
+    if not any(ln.startswith("每日目标") for ln in lines):
+        return False, "缺少每日目标"
+    parsed = _parse_target_line(text)
+    if not parsed or abs(parsed["calories"] - targets["calories"]) > targets["calories"] * 0.05:
+        return False, "每日热量与计算值偏差过大"
+    if not any(ln.startswith("每周安排") for ln in lines):
+        return False, "缺少每周安排"
+    days = [ln for ln in lines if DAY_LINE_RE.match(ln)]
+    if len(days) < 4:
+        return False, "每周训练天数不足"
+    if "执行要点：" not in text:
+        return False, "缺少执行要点"
+    return True, ""
+
+
+def _insert_bullets(text: str, title: str, bullets: List[str]) -> str:
+    """模型已经写了该板块就不再追加，只在板块缺失或为空时补安全提示。"""
+    lines = text.split("\n")
+    if title in lines:
+        index = lines.index(title)
+        following = [ln for ln in lines[index + 1:] if ln.strip()]
+        if following and following[0].startswith("- "):
+            return text
+        lines[index + 1:index + 1] = ["- " + b for b in bullets if b]
+        return "\n".join(lines)
+    bullets = [b for b in bullets if b]
+    if not bullets:
+        return text
+    return text.rstrip() + "\n" + title + "\n" + "\n".join("- " + b for b in bullets)
+
+
+# ---------------------------------------------------------------- 方案生成
 
 
 def _meals(health: Dict[str, Any], remark: str):
+    """模板兜底菜单：按过敏/忌口替换食材。"""
     text = _context_text(health, remark)
     dairy = _has(text, DAIRY)
     egg = _has(text, EGG)
@@ -349,88 +620,128 @@ def _meals(health: Dict[str, Any], remark: str):
     return breakfast, lunch, dinner, snack, notes
 
 
-def build_diet_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]:
-    health = health or {}
-    calories = _calorie_target(health)
-    macros = _macros(health, calories)
+DIET_SYSTEM_PROMPT = prompt_loader.load("diet_system")
+
+
+def _allergy_advice(allergy: str) -> List[str]:
+    """把常见过敏原展开成更严格的避让条件，避免模型只避开字面词。"""
+    tips = []
+    if "花生" in allergy:
+        tips.append("花生过敏需同时避开混合坚果、花生油和含花生酱的调味品")
+    if _has(allergy, ("牛奶", "乳糖", "乳制品")):
+        tips.append("乳制品过敏/不耐受需避开牛奶、酸奶、芝士和含乳酱料")
+    if _has(allergy, ("海鲜", "虾", "蟹", "贝")):
+        tips.append("海鲜过敏需避开鱼虾蟹贝及蚝油、鱼露等调味品")
+    if _has(allergy, ("蛋",)):
+        tips.append("蛋类过敏需避开鸡蛋、蛋黄酱和含蛋烘焙食品")
+    if _has(allergy, ("麸质", "小麦", "面筋")):
+        tips.append("麸质过敏需避开小麦制品，主食改用米饭、红薯、玉米")
+    return tips
+
+
+def _diet_messages(health: Dict[str, Any], remark: str, targets: Dict[str, Any],
+                   docs: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    meals = "；".join("%s %d%%（约 %d kcal）" % item for item in targets["meals"])
+    refs = "\n".join("[%s %s] %s" % (d["id"], d["title"], d["content"]) for d in docs)
+    banned = []
+    if health.get("allergy"):
+        banned.append("过敏：" + str(health.get("allergy")))
+        banned.extend(_allergy_advice(str(health.get("allergy"))))
+    if health.get("dietAvoid"):
+        banned.append("忌口：" + str(health.get("dietAvoid")))
+    if health.get("disease"):
+        banned.append("疾病：" + str(health.get("disease")))
+    user = prompt_loader.render(
+        "diet_user",
+        profile=_profile_summary(health),
+        target=_target_line(targets),
+        meals=meals,
+        banned="；".join(banned) or "无",
+        refs=refs,
+        remark=remark or "无",
+    )
+    return [{"role": "system", "content": DIET_SYSTEM_PROMPT}, {"role": "user", "content": user}]
+
+
+def _template_diet(health: Dict[str, Any], remark: str, targets: Dict[str, Any]) -> str:
     breakfast, lunch, dinner, snack, notes = _meals(health, remark)
-    goal = str(health.get("target") or "均衡饮食")
-
-    docs = []
-    diet_id = "kb-002" if "增肌" in goal else "kb-001"
-    docs += [entry for entry in KNOWLEDGE if entry["id"] in (diet_id, "kb-003", "kb-004")]
-    context = _context_text(health, remark)
-    if _has(context, DAIRY + EGG + SEAFOOD + NUT + VEG):
-        docs.append(_get("kb-012"))
-    if "尿酸" in context or "痛风" in context:
-        docs.append(_get("kb-006"))
-    if "脂肪肝" in context:
-        docs.append(_get("kb-007"))
-    if _has(context, ("血脂", "胆固醇", "甘油三酯")):
-        docs.append(_get("kb-005"))
-    docs = _dedup(docs)
-
-    shares = {"breakfast": 0.25, "lunch": 0.40, "dinner": 0.30, "snack": 0.10}
+    foods = (breakfast, lunch, dinner, snack)
     lines = [
-        "个性化饮食方案（目标：%s）" % goal,
+        "%s期饮食方案" % targets["goal"],
         _profile_summary(health),
-        "",
-        "每日目标：约 %d kcal｜蛋白质 %dg｜脂肪 %dg｜碳水 %dg"
-        % (calories, macros["protein"], macros["fat"], macros["carbs"]),
-        "",
-        "早餐（约 25%%，约 %d kcal）" % round(calories * shares["breakfast"]),
-        "- " + " + ".join(breakfast),
-        "午餐（约 40%%，约 %d kcal）" % round(calories * shares["lunch"]),
-        "- " + " + ".join(lunch),
-        "晚餐（约 30%%，约 %d kcal）" % round(calories * shares["dinner"]),
-        "- " + " + ".join(dinner),
-        "加餐（约 10%%，约 %d kcal）" % round(calories * shares["snack"]),
-        "- " + " + ".join(snack),
-        "",
-        "执行要点：",
-        "- 每餐先吃蔬菜和蛋白质，再吃主食，有助于控制血糖和食欲。",
-        "- 烹饪少油少盐，全天饮水 1500-2000ml。",
-        "- 每周固定同一时间称重，按每周 0.5-1kg 的节奏微调热量。",
+        _target_line(targets),
     ]
+    for (name, pct, kcal), items in zip(targets["meals"], foods):
+        lines.append("%s（约 %d%%，约 %d kcal）" % (name, pct, kcal))
+        lines.append("- " + " + ".join(items))
+    lines.append("执行要点：")
+    lines.append("- 每餐先吃蔬菜和蛋白质，再吃主食，有助于控制血糖和食欲。")
+    lines.append("- 烹饪少油少盐，全天饮水 1500-2000ml。")
+    lines.append("- 每周固定同一时间称重，按每周 0.5-1kg 的节奏微调热量。")
+    if remark:
+        lines.append("- 补充要求：%s（已尽量在上面的搭配中避开）" % remark)
+    notes = notes + [tip for tip in _cautions(health, "") if tip not in notes]
     if notes:
-        lines.append("")
         lines.append("针对你的忌口/健康状况：")
         for note in notes:
             lines.append("- " + note)
-    if remark:
-        lines.append("")
-        lines.append("补充要求：%s（已尽量在上面的搭配中避开）" % remark)
-    lines += ["", "参考依据："]
-    for doc in docs:
-        lines.append("- %s %s" % (doc["id"], doc["title"]))
-
-    return {
-        "answer": "\n".join(lines),
-        "sources": _sources(docs),
-        "engine": "local-rag-keyword-v1",
-    }
+    return "\n".join(lines)
 
 
-def _get(kb_id: str) -> Dict[str, Any]:
-    for entry in KNOWLEDGE:
-        if entry["id"] == kb_id:
-            return entry
-    return KNOWLEDGE[0]
-
-
-def _dedup(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    seen, result = set(), []
-    for entry in entries:
-        if entry["id"] not in seen:
-            seen.add(entry["id"])
-            result.append(entry)
-    return result
-
-
-def build_sport_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]:
+def build_diet_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]:
     health = health or {}
+    targets = _targets(health)
+    docs, retrieval = _retrieve_for_plan(health, remark, targets["goal"], "diet", k=4)
+
+    answer, engine = None, "template-plan-v1"
+    if llm.is_configured():
+        raw = llm.chat(_diet_messages(health, remark, targets, docs),
+                       temperature=0.5, max_tokens=1600, timeout=70)
+        if raw:
+            candidate = _normalize(raw)
+            ok, reason = _validate_diet(candidate, targets, health)
+            if ok:
+                answer, engine = candidate, "llm-plan-v1"
+            else:
+                logger.warning("饮食方案校验未通过（%s），回退模板", reason)
+
+    if answer is None:
+        answer = _template_diet(health, remark, targets)
+    answer = _insert_bullets(answer, "针对你的忌口/健康状况：", _cautions(health, answer))
+    return {"answer": answer, "sources": _sources(docs), "engine": engine, "retrieval": retrieval}
+
+
+SPORT_SYSTEM_PROMPT = prompt_loader.load("sport_system")
+
+
+def _sport_messages(health: Dict[str, Any], remark: str, targets: Dict[str, Any],
+                    docs: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    goal = targets["goal"]
+    weekly = {
+        "减脂": "每周 4 次力量 + 2 次有氧，留 1 天恢复",
+        "增肌": "每周 4 次力量（上下肢或推拉腿分化），1 次低强度有氧",
+        "塑形": "每周 3 次力量 + 2 次有氧，1 天拉伸恢复",
+        "养生": "每周 3 次低强度有氧 + 2 次轻阻力训练",
+    }[goal]
+    refs = "\n".join("[%s %s] %s" % (d["id"], d["title"], d["content"]) for d in docs)
+    injury = str(health.get("oldInjury") or "")
+    rules = _injury_rules(injury)
+    user = prompt_loader.render(
+        "sport_user",
+        profile=_profile_summary(health),
+        target=_target_line(targets),
+        goal=goal,
+        weekly=weekly,
+        injury="；".join(rules) or "无",
+        refs=refs,
+        remark=remark or "无",
+    )
+    return [{"role": "system", "content": SPORT_SYSTEM_PROMPT}, {"role": "user", "content": user}]
+
+
+def _template_sport(health: Dict[str, Any], remark: str, targets: Dict[str, Any]) -> str:
     weight = _num(health, "weight") or 60
-    goal = str(health.get("target") or "减脂")
+    goal = targets["goal"]
     injury = str(health.get("oldInjury") or "")
     knee = _has(injury, ("膝", "半月板", "髌"))
     waist = _has(injury, ("腰", "腰椎", "间盘"))
@@ -438,44 +749,54 @@ def build_sport_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]
 
     cardio = "游泳或椭圆机" if knee else "快走或慢跑"
     cardio_alt = "椭圆机" if knee else "骑行"
-    lower_body = "臀桥、坐姿腿屈伸（避免深蹲和跳跃）" if (knee or waist) else "深蹲、臀桥、箭步蹲"
-    upper_body = "高位下拉、轻重量划船（避免推举）" if shoulder else "俯卧撑、哑铃划船、肩推"
+    lower_body = "臀桥、腿举，避开深蹲、跳跃和箭步蹲" if (knee or waist) else "深蹲、臀桥、箭步蹲"
+    upper_body = "高位下拉、轻重量划船，避开推举" if shoulder else "俯卧撑、哑铃划船、肩推"
 
-    if "增肌" in goal:
+    if goal == "增肌":
         week = [
             ("周一", "力量：胸 + 三头（卧推、俯卧撑、臂屈伸）", 60, 5.0),
             ("周二", "力量：背 + 二头（划船、下拉、弯举）", 60, 5.0),
             ("周三", "休息 / 拉伸", 20, 2.5),
-            ("周四", "力量：腿 + 肩（%s）" % lower_body, 60, 5.0),
+            ("周四", "力量：腿 + 肩 - %s" % lower_body, 60, 5.0),
             ("周五", "低强度有氧：%s" % cardio, 30, 4.5),
-            ("周六", "力量：全身循环（%s）" % upper_body, 50, 5.0),
+            ("周六", "力量：全身循环 - %s" % upper_body, 50, 5.0),
             ("周日", "完全休息", 0, 0),
         ]
-    elif "塑形" in goal:
+    elif goal == "塑形":
         week = [
             ("周一", "有氧：%s" % cardio, 40, 6.0),
-            ("周二", "力量：臀腿 + 核心（%s）" % lower_body, 45, 5.0),
+            ("周二", "力量：臀腿 + 核心 - %s" % lower_body, 45, 5.0),
             ("周三", "休息 / 拉伸", 20, 2.5),
-            ("周四", "力量：上肢（%s）" % upper_body, 40, 5.0),
+            ("周四", "力量：上肢 - %s" % upper_body, 40, 5.0),
             ("周五", "有氧：%s" % cardio_alt, 40, 6.0),
             ("周六", "全身循环：自重训练 + 核心", 30, 5.0),
+            ("周日", "完全休息", 0, 0),
+        ]
+    elif goal == "养生":
+        week = [
+            ("周一", "快走 30 分钟", 30, 3.5),
+            ("周二", "太极或八段锦", 30, 3.0),
+            ("周三", "轻阻力训练 - %s" % upper_body, 30, 4.0),
+            ("周四", "快走 + 拉伸", 30, 3.5),
+            ("周五", "轻阻力训练 - %s" % lower_body, 30, 4.0),
+            ("周六", "低强度有氧：%s" % cardio_alt, 40, 5.5),
             ("周日", "完全休息", 0, 0),
         ]
     else:
         week = [
             ("周一", "有氧：%s" % cardio, 45, 6.0),
-            ("周二", "力量：上肢（%s）" % upper_body, 40, 5.0),
+            ("周二", "力量：上肢 - %s" % upper_body, 40, 5.0),
             ("周三", "主动恢复：快走 + 拉伸", 30, 3.5),
             ("周四", "有氧：%s" % cardio_alt, 40, 6.5),
-            ("周五", "力量：下肢（%s）" % lower_body, 40, 5.0),
+            ("周五", "力量：下肢 - %s" % lower_body, 40, 5.0),
             ("周六", "间歇训练：%s（快 1 分钟 / 慢 2 分钟）" % cardio, 30, 8.0),
             ("周日", "完全休息", 0, 0),
         ]
 
     lines = [
-        "个性化运动方案（目标：%s）" % goal,
+        "%s期运动方案" % goal,
         _profile_summary(health),
-        "",
+        _target_line(targets),
         "每周安排（力量与有氧交替，至少保留 1-2 天恢复）：",
     ]
     for day, activity, minutes, met in week:
@@ -485,31 +806,48 @@ def build_sport_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]
         else:
             lines.append("%s  %s" % (day, activity))
 
-    lines += [
-        "",
-        "执行要点：",
-        "- 训练前动态热身 10 分钟，训练后拉伸 10 分钟。",
-        "- 有氧心率控制在最大心率（220 减年龄）的 60%-75%。",
-        "- 力量训练动作质量优先，出现关节疼痛立即停止。",
-        "- 同一肌群间隔 48 小时，保证 7-8 小时睡眠。",
-    ]
-    if injury:
-        lines.append("- 你的旧伤「%s」：已避开跳跃和大重量动作，必要时改为游泳或椭圆机。" % injury)
-    match = re.search(r"每周\s*([2-7])\s*次", remark or "")
-    if match:
-        lines.append("- 你提到每周 %s 次，可从上表挑选 %s 天执行，其余改为主动恢复。" % (match.group(1), match.group(1)))
+    lines.append("执行要点：")
+    lines.append("- 训练前动态热身 10 分钟，训练后拉伸 10 分钟。")
+    lines.append("- 有氧心率控制在最大心率（220 减年龄）的 60%-75%。")
+    lines.append("- 力量训练动作质量优先，出现关节疼痛立即停止。")
+    lines.append("- 同一肌群间隔 48 小时，保证 7-8 小时睡眠。")
     if remark:
         lines.append("- 补充要求：%s" % remark)
+    return "\n".join(lines)
 
-    docs = [_get("kb-008"), _get("kb-009"), _get("kb-010")]
+
+def _sport_cautions(health: Dict[str, Any]) -> List[str]:
+    tips = []
+    injury = str(health.get("oldInjury") or "")
     if injury:
-        docs.append(_get("kb-011"))
-    lines += ["", "参考依据："]
-    for doc in docs:
-        lines.append("- %s %s" % (doc["id"], doc["title"]))
+        rules = _injury_rules(injury)
+        tips.append("旧伤「%s」：%s疼痛加重立即停止并就医。" % (injury, "".join(rules)))
+    disease = str(health.get("disease") or "")
+    if _has(disease, ("高血压", "血压")):
+        tips.append("血压偏高：训练中避免憋气和大重量，组间充分休息，头晕胸闷立即停止。")
+    if _has(disease, ("糖尿病", "血糖")):
+        tips.append("血糖异常：不要空腹训练，随身携带糖果，出现心慌出汗立即补充糖分。")
+    return tips
 
-    return {
-        "answer": "\n".join(lines),
-        "sources": _sources(docs),
-        "engine": "local-rag-keyword-v1",
-    }
+
+def build_sport_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]:
+    health = health or {}
+    targets = _targets(health)
+    docs, retrieval = _retrieve_for_plan(health, remark, targets["goal"], "sport", k=4)
+
+    answer, engine = None, "template-plan-v1"
+    if llm.is_configured():
+        raw = llm.chat(_sport_messages(health, remark, targets, docs),
+                       temperature=0.5, max_tokens=1600, timeout=70)
+        if raw:
+            candidate = _normalize(raw)
+            ok, reason = _validate_sport(candidate, targets, health)
+            if ok:
+                answer, engine = candidate, "llm-plan-v1"
+            else:
+                logger.warning("运动方案校验未通过（%s），回退模板", reason)
+
+    if answer is None:
+        answer = _template_sport(health, remark, targets)
+    answer = _insert_bullets(answer, "需要特别注意：", _sport_cautions(health))
+    return {"answer": answer, "sources": _sources(docs), "engine": engine, "retrieval": retrieval}

@@ -61,12 +61,13 @@ def base_url() -> str:
 
 
 def chat(messages: List[Dict[str, str]], temperature: float = 0.5,
-         max_tokens: int = 900) -> Optional[str]:
+         max_tokens: int = 900, timeout: Optional[float] = None) -> Optional[str]:
     """调用对话接口；任何异常都返回 None，保证问答链路可用。"""
     key = api_key()
     if not key:
         return None
-    timeout = float(os.getenv("LLM_TIMEOUT") or 45)
+    if timeout is None:
+        timeout = float(os.getenv("LLM_TIMEOUT") or 45)
     payload: Dict[str, Any] = {
         "model": model_name(),
         "messages": messages,
