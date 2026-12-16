@@ -584,6 +584,19 @@ def _insert_bullets(text: str, title: str, bullets: List[str]) -> str:
     return text.rstrip() + "\n" + title + "\n" + "\n".join("- " + b for b in bullets)
 
 
+def _append_sources(answer: str, docs: List[Dict[str, Any]]) -> str:
+    """在方案末尾追加参考依据，前端 parsePlan 会把它渲染成来源列表。
+
+    模型输出里的参考依据已在 _normalize 中截掉，这里统一用真实检索结果回填，避免编造来源。
+    """
+    if not docs:
+        return answer
+    lines = [answer.rstrip(), "", "参考依据："]
+    for doc in docs:
+        lines.append("- %s %s" % (doc["id"], doc["title"]))
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------- 方案生成
 
 
@@ -708,6 +721,7 @@ def build_diet_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]:
     if answer is None:
         answer = _template_diet(health, remark, targets)
     answer = _insert_bullets(answer, "针对你的忌口/健康状况：", _cautions(health, answer))
+    answer = _append_sources(answer, docs)
     return {"answer": answer, "sources": _sources(docs), "engine": engine, "retrieval": retrieval}
 
 
@@ -850,4 +864,5 @@ def build_sport_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]
     if answer is None:
         answer = _template_sport(health, remark, targets)
     answer = _insert_bullets(answer, "需要特别注意：", _sport_cautions(health))
+    answer = _append_sources(answer, docs)
     return {"answer": answer, "sources": _sources(docs), "engine": engine, "retrieval": retrieval}

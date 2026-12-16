@@ -87,6 +87,14 @@ def check_rag_token(x_rag_token: Optional[str] = Header(default=None, alias="X-R
         raise HTTPException(status_code=401, detail="RAG 接口令牌无效")
 
 
+def _knowledge_status() -> Dict[str, Any]:
+    """知识库统计，MySQL 不可用时只报错不阻断健康检查。"""
+    try:
+        return {"documents": db.count_documents(), "chunks": db.count_chunks()}
+    except Exception as exc:  # noqa: BLE001
+        return {"documents": 0, "chunks": 0, "error": str(exc)}
+
+
 @app.get("/health")
 def health() -> Dict[str, Any]:
     return {
@@ -98,6 +106,7 @@ def health() -> Dict[str, Any]:
         "vector": vector_store.status(),
         "rerank": reranker.status(),
         "ocr": ocr.status(),
+        "knowledge": _knowledge_status(),
     }
 
 

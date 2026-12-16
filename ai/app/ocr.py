@@ -5,6 +5,7 @@
 - 引擎懒加载，未安装依赖或加载失败时给出明确提示，不影响问答等主流程；
 - 结果按行返回，同时拼成 text 供 Java 端写入 medical_report.ocr_text。
 """
+import importlib.util
 import logging
 import os
 import tempfile
@@ -48,9 +49,21 @@ def _load_engine():
 
 
 def status() -> Dict[str, Any]:
-    """供 /health 展示，不触发引擎加载。"""
+    """供 /health 展示，不触发引擎加载。
+
+    available 表示依赖是否就绪（未加载但依赖已装也算可用），loaded 表示引擎是否已在内存中。
+    """
+    if _engine_failed:
+        available = False
+    elif _engine is not None:
+        available = True
+    else:
+        try:
+            available = importlib.util.find_spec("rapidocr_onnxruntime") is not None
+        except (ImportError, ValueError):
+            available = False
     return {
-        "available": _engine is not None and not _engine_failed,
+        "available": available,
         "loaded": _engine is not None,
         "formats": sorted(ALLOWED_EXT),
         "error": _engine_error,
