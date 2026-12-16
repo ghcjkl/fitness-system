@@ -2,6 +2,7 @@ package com.fitness.fitness.util;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.IdUtil;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -13,8 +14,9 @@ import java.time.format.DateTimeFormatter;
 @Component
 public class UploadFileUtil {
 
-    // 本地存储根目录，可自行修改
-    private static final String BASE_PATH = "D:/fitness_upload/";
+    // 存储根目录，服务器可用环境变量 FITNESS_UPLOAD_DIR 覆盖
+    @Value("${fitness.upload-dir:D:/fitness_upload/}")
+    private String basePath;
 
     /**
      * 上传图片文件
@@ -24,7 +26,8 @@ public class UploadFileUtil {
     public String uploadImg(MultipartFile file) throws IOException {
         // 按日期分文件夹存储
         String dateDir = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String dirPath = BASE_PATH + dateDir + "/";
+        String root = basePath.endsWith("/") || basePath.endsWith("\\") ? basePath : basePath + "/";
+        String dirPath = root + dateDir + "/";
         FileUtil.mkdir(dirPath);
 
         // 获取后缀

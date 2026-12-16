@@ -2,11 +2,14 @@
   <div class="community-page">
     <header class="feed-head">
       <div>
-        <span class="eyebrow">Community</span>
+        <span class="eyebrow">社区 · 动态</span>
         <h2 class="page-title">社区分享</h2>
         <p class="page-sub">记录训练与饮食，和同伴一起坚持</p>
       </div>
-      <span v-if="headCount" class="total-pill">{{ headCount }} 条动态</span>
+      <div class="head-actions">
+        <button type="button" class="friends-link" @click="router.push('/friends')"><app-icon name="users" :size="16" />朋友</button>
+        <span v-if="headCount" class="total-pill">{{ headCount }} 条动态</span>
+      </div>
     </header>
 
     <!-- 分区切换 -->
@@ -18,8 +21,15 @@
       </button>
     </nav>
 
-    <!-- 动态分区：首页 / 朋友 / 我的 -->
-    <template v-if="tab !== 'messages'">
+    <!-- 动态分区：首页 / 我的 -->
+    <template v-if="tab === 'home' || tab === 'mine'">
+      <!-- 搜索（仅首页） -->
+      <div v-if="tab === 'home'" class="search-bar">
+        <el-input v-model="searchKeyword" placeholder="搜索动态内容或发布者" clearable
+          @keyup.enter="searchPosts" @clear="searchPosts" />
+        <el-button type="primary" @click="searchPosts">搜索</el-button>
+      </div>
+
       <!-- 发布器（仅首页） -->
       <div v-if="tab === 'home'" class="publish-card">
         <el-avatar :size="40" :src="myAvatar || ''" class="avatar">{{ myName.charAt(0) }}</el-avatar>
@@ -68,12 +78,10 @@
         </div>
       </section>
 
-      <p v-if="tab !== 'home'" class="tab-note">
-        {{ tab === 'friends' ? '其他训练者的日常，点开看看' : '这里只有你自己发布的动态' }}
-      </p>
+      <p v-if="tab === 'mine'" class="tab-note">这里只有你自己发布的动态</p>
 
       <!-- 瀑布流 -->
-      <div class="feed" v-loading="feedLoading">
+      <div class="feed" v-loading="tab === 'home' ? loading : tabLoading">
         <article v-for="item in feedList" :key="item.id" class="post-card"
           :class="{ 'text-only': !imgList(item).length }">
           <button v-if="item.userId === myId" type="button" class="del-btn" @click="remove(item)">删除</button>
@@ -92,11 +100,11 @@
                 </div>
               </div>
               <div class="acts">
-                <button type="button" class="act" @click="like(item)">
+                <button type="button" class="act" :class="{ liked: item.liked }" @click="like(item)">
                   <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
                     <path
                       d="M12 20.4l-1.1-1C6.2 15.1 3.1 12.4 3.1 8.9 3.1 6.2 5.3 4 8 4c1.5 0 3 .7 4 1.9C13 4.7 14.5 4 16 4c2.7 0 4.9 2.2 4.9 4.9 0 3.5-3.1 6.2-7.8 10.5l-1.1 1z"
-                      fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                      :fill="item.liked ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
                   </svg>
                   <span>{{ item.likeCount || 0 }}</span>
                 </button>
@@ -122,7 +130,7 @@
         :page-size="pageSize" v-model:current-page="pageNum" @current-change="load" class="pager" />
     </template>
 
-    <!-- 消息分区 -->
+    <!-- 消息分区：动态互动 -->
     <template v-else>
       <div class="msg-summary">
         <div class="msg-stat">
@@ -191,14 +199,16 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getUserInfo } from '../api/user'
 import { publishCommunity, communityPage, likeCommunity, deleteCommunity,
   communityComments, addCommunityComment, deleteCommunityComment } from '../api/community'
 
+const router = useRouter()
+
 const TABS = [
   { key: 'home', label: '首页', icon: 'home' },
-  { key: 'friends', label: '朋友', icon: 'users' },
   { key: 'messages', label: '消息', icon: 'message' },
   { key: 'mine', label: '我的', icon: 'profile' }
 ]
@@ -208,11 +218,11 @@ const tabLoading = ref(false)
 const contentInput = ref(null)
 
 const content = ref('')
+const searchKeyword = ref('')
 const MAX_IMAGES = 9
 const imgFiles = ref([])
 const previews = ref([])
 const list = ref([])
-const friendsPosts = ref([])
 const myPosts = ref([])
 const messages = ref([])
 const total = ref(0)
@@ -225,29 +235,22 @@ const myName = ref('我')
 const myUsername = ref('')
 const myAvatar = ref('')
 
-const feedLoading = computed(() => (tab.value === 'home' ? loading.value : tabLoading.value))
-const feedList = computed(() => {
-  if (tab.value === 'friends') return friendsPosts.value
-  if (tab.value === 'mine') return myPosts.value
-  return list.value
-})
 const myLikes = computed(() => myPosts.value.reduce((sum, item) => sum + (item.likeCount || 0), 0))
+const feedList = computed(() => (tab.value === 'mine' ? myPosts.value : list.value))
 const headCount = computed(() => {
-  if (tab.value === 'messages') return 0
   if (tab.value === 'home') return total.value
-  return feedList.value.length
+  if (tab.value === 'mine') return myPosts.value.length
+  return 0
 })
 const emptyText = computed(() => {
-  if (tab.value === 'friends') return '还没有其他用户的动态'
   if (tab.value === 'mine') return '你还没有发布动态'
-  return '还没有动态，来发布第一条吧'
+  return searchKeyword.value.trim() ? '没有找到相关动态' : '还没有动态，来发布第一条吧'
 })
 
 const switchTab = (key) => {
   if (tab.value === key) return
   tab.value = key
   if (key === 'home') load()
-  else if (key === 'friends') loadFriends()
   else if (key === 'mine') loadMine()
   else loadMessages()
 }
@@ -261,7 +264,11 @@ const goHome = () => {
 const load = async () => {
   loading.value = true
   try {
-    const res = await communityPage({ pageNum: pageNum.value, pageSize })
+    const res = await communityPage({
+      pageNum: pageNum.value,
+      pageSize,
+      keyword: searchKeyword.value.trim() || undefined
+    })
     list.value = res.data.records || []
     total.value = res.data.total || 0
   } catch (e) {
@@ -271,16 +278,9 @@ const load = async () => {
   }
 }
 
-const loadFriends = async () => {
-  tabLoading.value = true
-  try {
-    const res = await communityPage({ pageNum: 1, pageSize: 50 })
-    friendsPosts.value = (res.data.records || []).filter(item => item.userId !== myId.value)
-  } catch (e) {
-    ElMessage.error(e.message || '加载失败')
-  } finally {
-    tabLoading.value = false
-  }
+const searchPosts = () => {
+  pageNum.value = 1
+  load()
 }
 
 const loadMine = async () => {
@@ -453,11 +453,16 @@ const publish = async () => {
 }
 
 const like = async (item) => {
+  if (item._liking) return
+  item._liking = true
   try {
-    await likeCommunity(item.id)
-    item.likeCount = (item.likeCount || 0) + 1
+    const res = await likeCommunity(item.id)
+    item.liked = res.data.liked
+    item.likeCount = res.data.likeCount
   } catch (e) {
     ElMessage.error(e.message || '点赞失败')
+  } finally {
+    item._liking = false
   }
 }
 
@@ -512,6 +517,16 @@ onMounted(async () => {
   background: #eef4ea;
   font-size: 11.5px;
   color: #5d7565;
+}
+
+/* 搜索 */
+.search-bar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.search-bar :deep(.el-input) {
+  max-width: 360px;
 }
 
 /* 分区切换 */
@@ -723,6 +738,7 @@ onMounted(async () => {
   transition: color 0.15s;
 }
 .act:hover { color: var(--brand-2); }
+.act.liked { color: var(--brand-2); font-weight: 600; }
 .act:active { transform: scale(0.94); }
 .icon { width: 17px; height: 17px; }
 
@@ -914,6 +930,11 @@ onMounted(async () => {
     padding: 4px 10px;
   }
 
+  .search-bar :deep(.el-input) {
+    max-width: none;
+    flex: 1;
+  }
+
   .tabs {
     display: flex;
     width: 100%;
@@ -1033,4 +1054,27 @@ onMounted(async () => {
     justify-content: center;
   }
 }
+
+.tabs { border-color: var(--line); border-radius: 9px; background: #fff; box-shadow: none; }
+.tab-btn { border-radius: 7px; }
+.tab-btn.active { background: var(--mint); color: var(--brand); box-shadow: none; }
+.tab-btn.active .tab-icon { color: var(--brand); }
+.publish-card, .post-card { border: 1px solid var(--line); border-radius: 12px; box-shadow: none; }
+.me-card { border-color: var(--line); border-radius: 12px; background: #fff; }
+.me-avatar { box-shadow: none; }
+.post-card:hover { border-color: #cbdccf; box-shadow: none; transform: none; }
+.post-card.text-only { background: #fff; }
+.total-pill { border-color: var(--line); border-radius: 6px; background: #fff; }
+.head-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.friends-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--brand); font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.friends-link:hover { border-color: #c7d9cb; background: #f8faf7; }
+.msg-summary { max-width: none; gap: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.msg-stat { border-radius: 0; box-shadow: none; }
+.msg-stat + .msg-stat { border-left: 1px solid var(--line); }
+.msg-list { max-width: none; gap: 0; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.msg-item { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 16px 2px; }
+.msg-item:last-of-type { border-bottom: 0; }
+.msg-item:hover { border-color: var(--line); background: #fbfcfa; box-shadow: none; transform: none; }
+.msg-quote { background: #f5f7f4; border-radius: 7px; }
+.comment-post { background: #f7f9f6; border: 1px solid var(--line); }
 </style>

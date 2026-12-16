@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+  <defs>
+    <style>
+      text { font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif; }
+      .ink { fill: #1e2b26; } .muted { fill: #829089; } .green { fill: #1c5546; }
+      .label { font-size: 13px; font-weight: 500; } .small { font-size: 12px; }
+      .section { font-size: 18px; font-weight: 700; letter-spacing: -.4px; }
+      .rule { stroke: #e9ece7; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <rect width="1440" height="900" fill="#f7f8f5"/>
+  <rect width="232" height="900" fill="#ffffff"/>
+  <path d="M231.5 0v900" stroke="#e9ece7"/>
+
+  <!-- Brand and navigation -->
+  <rect x="27" y="28" width="35" height="35" rx="10" fill="#1c5546"/>
+  <path d="M37 47h15M44.5 39v16" stroke="#f8fbf7" stroke-width="2" stroke-linecap="round"/>
+  <text x="75" y="50" class="ink" font-size="18" font-weight="700">日常健康</text>
+  <text x="29" y="118" class="muted small" letter-spacing="2">个人空间</text>
+
+  <rect x="16" y="136" width="200" height="46" rx="10" fill="#eaf1ec"/>
+  <rect x="16" y="146" width="3" height="26" rx="1.5" fill="#1c5546"/>
+  <path d="M38 158l9-7 9 7v11H38zM44 169v-7h6v7" fill="none" stroke="#1c5546" stroke-width="1.7" stroke-linejoin="round"/>
+  <text x="71" y="165" class="green" font-size="14" font-weight="700">今日概览</text>
+
+  <path d="M39 207h17m-17 7h17m-17 7h11" stroke="#81928a" stroke-width="1.7" stroke-linecap="round"/>
+  <text x="71" y="219" fill="#53635b" font-size="14">健康档案</text>
+  <circle cx="47" cy="266" r="10" fill="none" stroke="#81928a" stroke-width="1.7"/>
+  <path d="M47 259v8l5 3" fill="none" stroke="#81928a" stroke-width="1.7" stroke-linecap="round"/>
+  <text x="71" y="271" fill="#53635b" font-size="14">运动记录</text>
+  <path d="M39 315h18m-16-7h14m-12-7h10" fill="none" stroke="#81928a" stroke-width="1.7" stroke-linecap="round"/>
+  <text x="71" y="318" fill="#53635b" font-size="14">饮食记录</text>
+  <text x="29" y="381" class="muted small" letter-spacing="2">探索</text>
+  <path d="M39 404h17v18H39zm4 5h9m-9 4h9m-9 4h6" fill="none" stroke="#81928a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="71" y="418" fill="#53635b" font-size="14">我的计划</text>
+  <path d="M38 459h19m-19 7h13m-13 7h17" stroke="#81928a" stroke-width="1.7" stroke-linecap="round"/>
+  <text x="71" y="470" fill="#53635b" font-size="14">数据趋势</text>
+  <path d="M42 510c-4-4-4-10 1-13 3-2 6-1 8 1 2-2 5-3 8-1 5 3 5 9 1 13l-9 8z" transform="translate(-4 0)" fill="none" stroke="#81928a" stroke-width="1.7"/>
+  <text x="71" y="516" fill="#53635b" font-size="14">健康社区</text>
+
+  <line x1="28" y1="801" x2="204" y2="801" class="rule"/>
+  <circle cx="46" cy="839" r="18" fill="#dfe9df"/>
+  <text x="46" y="845" text-anchor="middle" class="green" font-size="15" font-weight="700">林</text>
+  <text x="76" y="838" class="ink" font-size="13" font-weight="700">林同学</text>
+  <text x="76" y="854" class="muted small">个人账户</text>
+  <path d="m193 838 5 5-5 5" fill="none" stroke="#9aa8a0" stroke-width="1.6"/>
+
+  <!-- Top bar -->
+  <text x="268" y="47" class="muted small">健康管理  /  今日概览</text>
+  <text x="1312" y="47" class="muted small">2026 年 12 月 3 日 · 周四</text>
+  <line x1="268" y1="70" x2="1400" y2="70" class="rule"/>
+
+  <!-- Editorial header -->
+  <text x="270" y="101" class="green" font-size="10" font-weight="700" letter-spacing="2.5">THURSDAY  /  DECEMBER</text>
+  <text x="266" y="174" class="ink" font-size="76" font-weight="700" letter-spacing="-6">03</text>
+  <line x1="375" y1="113" x2="375" y2="176" stroke="#c9d8cd" stroke-width="1.5"/>
+  <text x="399" y="134" class="ink" font-size="30" font-weight="700" letter-spacing="-1.2">早上好，林同学</text>
+  <text x="399" y="165" fill="#66756c" font-size="14">把今天的饮食和运动记下来，回头看得见自己的变化。</text>
+  <rect x="1256" y="107" width="144" height="43" rx="8" fill="#1c5546"/>
+  <text x="1328" y="134" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700">＋  添加记录</text>
+  <path d="M1247 161h153" stroke="#dce4dc" stroke-width="1"/>
+  <circle cx="1260" cy="161" r="3" fill="#d4a56f"/>
+  <circle cx="1272" cy="161" r="3" fill="#d9e3d9"/>
+  <circle cx="1284" cy="161" r="3" fill="#d9e3d9"/>
+
+  <!-- KPI block -->
+  <rect x="268" y="203" width="1132" height="153" rx="14" fill="#ffffff" stroke="#e8ebe6"/>
+  <text x="292" y="234" class="muted label">01  /  今日摄入</text>
+  <text x="292" y="289" class="ink" font-size="39" font-weight="700" letter-spacing="-2">1,680</text>
+  <text x="418" y="288" class="muted label">kcal</text>
+  <text x="292" y="328" fill="#6a7b70" class="small">目标 1,900 kcal</text>
+  <rect x="424" y="319" width="134" height="5" rx="2.5" fill="#e9eee8"/>
+  <rect x="424" y="319" width="119" height="5" rx="2.5" fill="#1c5546"/>
+  <line x1="645" y1="225" x2="645" y2="333" class="rule"/>
+  <text x="677" y="234" class="muted label">02  /  运动时长</text>
+  <text x="677" y="289" class="ink" font-size="39" font-weight="700" letter-spacing="-2">45</text>
+  <text x="732" y="288" class="muted label">分钟</text>
+  <text x="677" y="328" fill="#6a7b70" class="small">完成一次力量训练</text>
+  <line x1="1000" y1="225" x2="1000" y2="333" class="rule"/>
+  <text x="1032" y="234" class="muted label">03  /  连续记录</text>
+  <text x="1032" y="289" class="green" font-size="39" font-weight="700" letter-spacing="-2">12</text>
+  <text x="1080" y="288" class="muted label">天</text>
+  <text x="1032" y="328" fill="#6a7b70" class="small">比上周多 3 天</text>
+  <rect x="1178" y="309" width="148" height="23" rx="11.5" fill="#f4f6ee"/>
+  <text x="1252" y="325" text-anchor="middle" fill="#727d52" font-size="11" font-weight="700">● ● ● ● ● ● ●</text>
+
+  <!-- Left: chart -->
+  <rect x="268" y="382" width="724" height="326" rx="14" fill="#ffffff" stroke="#e8ebe6"/>
+  <text x="293" y="420" class="ink section">这一周的节奏</text>
+  <text x="293" y="445" class="muted small">饮食摄入与运动记录</text>
+  <rect x="720" y="397" width="138" height="47" rx="8" fill="#f1f5ef"/>
+  <text x="733" y="414" class="muted" font-size="10">今日摄入</text>
+  <text x="733" y="433" class="green" font-size="17" font-weight="700">1,680 <tspan font-size="10" font-weight="500">kcal</tspan></text>
+  <rect x="876" y="403" width="90" height="30" rx="7" fill="#f3f6f2"/>
+  <text x="921" y="423" text-anchor="middle" fill="#576a5e" class="small">近 7 天  ⌄</text>
+  <line x1="320" y1="513" x2="954" y2="513" stroke="#edf0eb"/>
+  <line x1="320" y1="574" x2="954" y2="574" stroke="#edf0eb"/>
+  <line x1="320" y1="635" x2="954" y2="635" stroke="#edf0eb"/>
+  <text x="293" y="518" class="muted small">2000</text>
+  <text x="293" y="579" class="muted small">1500</text>
+  <text x="299" y="640" class="muted small">1000</text>
+  <path d="M354 578 L448 558 L542 573 L636 526 L730 540 L824 511 L918 531" fill="none" stroke="#1c5546" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M354 610 L448 590 L542 601 L636 584 L730 591 L824 560 L918 573" fill="none" stroke="#d4a56f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6"/>
+  <circle cx="918" cy="531" r="6" fill="#ffffff" stroke="#1c5546" stroke-width="3"/>
+  <circle cx="918" cy="573" r="5" fill="#ffffff" stroke="#d4a56f" stroke-width="2.5"/>
+  <path d="M918 543v22" stroke="#a8c3af" stroke-width="1" stroke-dasharray="2 4"/>
+  <text x="344" y="670" class="muted small">周五</text><text x="438" y="670" class="muted small">周六</text>
+  <text x="532" y="670" class="muted small">周日</text><text x="626" y="670" class="muted small">周一</text>
+  <text x="720" y="670" class="muted small">周二</text><text x="814" y="670" class="muted small">周三</text>
+  <text x="908" y="670" class="green small" font-weight="700">今天</text>
+  <circle cx="371" cy="689" r="4" fill="#1c5546"/><text x="383" y="693" class="muted small">饮食摄入</text>
+  <circle cx="491" cy="689" r="4" fill="#d4a56f"/><text x="503" y="693" class="muted small">运动消耗</text>
+
+  <!-- Right: action list -->
+  <rect x="1018" y="382" width="382" height="326" rx="14" fill="#ffffff" stroke="#e8ebe6"/>
+  <text x="1043" y="420" class="ink section">今天可以做</text>
+  <text x="1248" y="420" fill="#adbaad" font-size="10" font-weight="700" letter-spacing="1">02 / 03</text>
+  <text x="1367" y="419" text-anchor="end" class="green small">查看全部 →</text>
+  <line x1="1043" y1="448" x2="1375" y2="448" class="rule"/>
+  <circle cx="1061" cy="484" r="13" fill="#e8f1eb"/><path d="m1055 484 4 4 8-9" fill="none" stroke="#1c5546" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1088" y="479" class="ink" font-size="14" font-weight="700">记录早餐</text>
+  <text x="1088" y="499" class="muted small">已完成 · 08:20</text>
+  <line x1="1043" y1="527" x2="1375" y2="527" class="rule"/>
+  <circle cx="1061" cy="563" r="13" fill="#e8f1eb"/><path d="m1055 563 4 4 8-9" fill="none" stroke="#1c5546" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1088" y="558" class="ink" font-size="14" font-weight="700">完成训练</text>
+  <text x="1088" y="578" class="muted small">已完成 · 45 分钟</text>
+  <line x1="1043" y1="606" x2="1375" y2="606" class="rule"/>
+  <circle cx="1061" cy="642" r="13" fill="#ffffff" stroke="#d0d9d1"/>
+  <text x="1088" y="637" class="ink" font-size="14" font-weight="700">记录晚餐</text>
+  <text x="1088" y="657" class="muted small">建议在用餐后补记</text>
+  <path d="m1350 640 5 5-5 5" fill="none" stroke="#a1aea4" stroke-width="1.8"/>
+
+  <!-- Bottom: assistant strip -->
+  <rect x="268" y="734" width="1132" height="124" rx="14" fill="#e9efea"/>
+  <path d="M1086 735c-29 26-47 53-55 81m84-81c-32 31-47 61-49 93m76-93c-22 25-37 51-42 77" fill="none" stroke="#d1dfd3" stroke-width="1.5"/>
+  <rect x="292" y="757" width="4" height="77" rx="2" fill="#1c5546"/>
+  <text x="316" y="770" class="green small" font-weight="700" letter-spacing="1">个人建议</text>
+  <text x="316" y="802" class="ink" font-size="18" font-weight="700">让计划贴合你的生活，而不是反过来。</text>
+  <text x="316" y="828" fill="#64776b" font-size="13">根据你的目标与最近记录，整理一份可执行的饮食或训练安排。</text>
+  <rect x="1225" y="774" width="149" height="43" rx="8" fill="#ffffff" stroke="#d4ded5"/>
+  <text x="1299" y="801" text-anchor="middle" class="green" font-size="13" font-weight="700">看看我的计划  →</text>
+</svg>

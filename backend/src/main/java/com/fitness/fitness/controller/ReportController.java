@@ -1,6 +1,7 @@
 package com.fitness.fitness.controller;
 
 import com.fitness.fitness.entity.MedicalReport;
+import com.fitness.fitness.entity.ReportAnalysis;
 import com.fitness.fitness.exception.BusinessException;
 import com.fitness.fitness.service.ReportService;
 import com.fitness.fitness.vo.Result;
@@ -18,6 +19,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/report")
@@ -62,6 +64,43 @@ public class ReportController {
     public Result<MedicalReport> detail(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
         return Result.success(reportService.getDetail(id, userId));
+    }
+
+    /**
+     * 对已归档报告执行 OCR 识别
+     */
+    @PostMapping("/{id}/ocr")
+    public Result<MedicalReport> recognize(@PathVariable Long id, HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("loginUserId");
+        return Result.success(reportService.recognize(id, userId), "识别完成");
+    }
+
+    /**
+     * AI 解读体检报告
+     */
+    @PostMapping("/{id}/analyze")
+    public Result<Map<String, Object>> analyze(@PathVariable Long id, HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("loginUserId");
+        return Result.success(reportService.analyze(id, userId));
+    }
+
+    /**
+     * AI 解读历史（最近 30 条）
+     */
+    @GetMapping("/analysis/list")
+    public Result<List<ReportAnalysis>> analysisList(HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("loginUserId");
+        return Result.success(reportService.analysisHistory(userId));
+    }
+
+    /**
+     * 删除一条 AI 解读历史
+     */
+    @DeleteMapping("/analysis/{id}")
+    public Result<Void> deleteAnalysis(@PathVariable Long id, HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("loginUserId");
+        reportService.deleteAnalysis(id, userId);
+        return Result.success(null, "已删除");
     }
 
     /**

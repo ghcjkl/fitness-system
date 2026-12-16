@@ -200,6 +200,18 @@ def search(query: str, top_k: int = 4) -> Optional[List[Dict[str, Any]]]:
         return None
 
 
+def encode(texts: List[str]) -> Optional[Any]:
+    """对外提供文本向量化，供 MySQL 知识库入库与检索复用同一模型。"""
+    model = _load_model()
+    if model is None:
+        return None
+    try:
+        return model.encode(texts, normalize_embeddings=True)
+    except Exception as exc:  # noqa: BLE001 编码失败由调用方降级
+        logger.warning("文本向量化失败: %s", exc)
+        return None
+
+
 def status() -> Dict[str, Any]:
     """供 /health 展示，不触发模型加载。"""
     return {

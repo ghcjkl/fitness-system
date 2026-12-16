@@ -1,4 +1,4 @@
-package com.fitness.fitness.config;
+package com.fitness.fitness.interceptor;
 
 import com.fitness.fitness.util.JwtUtil;
 import com.fitness.fitness.vo.Result;

@@ -1,5 +1,9 @@
 package com.fitness.fitness.config;
 
+import com.fitness.fitness.interceptor.AdminInterceptor;
+import com.fitness.fitness.interceptor.AdminLogInterceptor;
+import com.fitness.fitness.interceptor.JwtInterceptor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
@@ -7,6 +11,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
+
+    @Value("${fitness.upload-dir:D:/fitness_upload/}")
+    private String uploadDir;
 
     private final JwtInterceptor jwtInterceptor;
     private final AdminInterceptor adminInterceptor;
@@ -33,7 +40,8 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        String dir = uploadDir.endsWith("/") || uploadDir.endsWith("\\") ? uploadDir : uploadDir + "/";
         registry.addResourceHandler("/upload/**")
-                .addResourceLocations("file:D:/fitness_upload/");
+                .addResourceLocations("file:" + dir);
     }
 }

@@ -6,8 +6,6 @@ import com.fitness.fitness.dto.UpdatePasswordDTO;
 import com.fitness.fitness.dto.UpdateProfileDTO;
 import com.fitness.fitness.entity.User;
 import com.fitness.fitness.service.UserService;
-import com.fitness.fitness.util.JwtUtil;
-import com.fitness.fitness.util.UploadFileUtil;
 import com.fitness.fitness.vo.Result;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -20,8 +18,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-
 @RestController
 @RequestMapping("/user")
 public class UserController {
@@ -29,19 +25,12 @@ public class UserController {
     @Autowired
     private UserService userService;
 
-    @Autowired
-    private JwtUtil jwtUtil;
-
-    @Autowired
-    private UploadFileUtil fileUtil;
-
     /**
      * 上传头像
      */
     @PostMapping("/avatar")
-    public Result<Void> uploadAvatar(@RequestParam("file") MultipartFile file, HttpServletRequest request) throws IOException {
-        String url = fileUtil.uploadImg(file);
-        userService.updateAvatar(url, getLoginUserId(request));
+    public Result<Void> uploadAvatar(@RequestParam("file") MultipartFile file, HttpServletRequest request) {
+        userService.updateAvatar(file, getLoginUserId(request));
         return Result.success(null, "头像上传成功");
     }
 

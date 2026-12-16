@@ -18,5 +18,7 @@ public class AiChat {
     private String answer;
     // RAG溯源引用（JSON字符串）
     private String sources;
+    // Dify 会话 ID：用于跨轮次、跨重启恢复对话
+    private String difyConversationId;
     private LocalDateTime createTime;
 }

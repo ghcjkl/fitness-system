@@ -12,11 +12,16 @@ const routes = [
       { path: 'health', component: () => import('../views/Health.vue') },
       { path: 'sport', component: () => import('../views/Sport.vue') },
       { path: 'diet', component: () => import('../views/Diet.vue') },
-      { path: 'food', component: () => import('../views/Food.vue') },
+      { path: 'food', component: () => import('../views/Food.vue'), meta: { requiresAdmin: true } },
       { path: 'community', component: () => import('../views/Community.vue') },
+      { path: 'friends', component: () => import('../views/Friends.vue') },
       { path: 'report', component: () => import('../views/Report.vue') },
       { path: 'ai', component: () => import('../views/AiPlan.vue') },
+      { path: 'ai/history', component: () => import('../views/AiChatHistory.vue') },
       { path: 'stats', component: () => import('../views/Stats.vue') },
+      { path: 'knowledge', component: () => import('../views/Knowledge.vue'), meta: { requiresAdmin: true } },
+      { path: 'news', component: () => import('../views/News.vue') },
+      { path: 'news/manage', component: () => import('../views/NewsManage.vue'), meta: { requiresAdmin: true } },
       { path: 'admin', component: () => import('../views/Admin.vue'), meta: { requiresAdmin: true } },
       { path: 'profile', component: () => import('../views/Profile.vue') }
     ]

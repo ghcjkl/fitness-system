@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""本地健康知识库（最小可用版 RAG 的检索语料）。
+"""内置静态兜底知识（MySQL 不可用时的关键词/向量回退语料）。
 
+正式知识库以 MySQL 的 kb_document / kb_chunk 为准，本文件仅保留最小可用兜底数据。
 每条包含 id / title / tags / content：
 - tags 用于关键词召回打分
 - content 会作为回答中的依据片段
-后续接入向量库时，可保持该结构不变，只替换检索实现。
 """
 
 KNOWLEDGE = [

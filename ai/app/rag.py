@@ -1,15 +1,18 @@
 # -*- coding: utf-8 -*-
-"""RAG 引擎：向量检索（bge + numpy 余弦）+ 在线大模型生成。
+"""RAG 引擎：MySQL 知识库向量检索（bge + numpy 余弦）+ rerank 精排 + 在线大模型生成。
 
-/rag/chat 链路：问题向量化召回知识块 → 拼装健康档案与资料 → 调用 OpenAI 兼容模型；
-模型未配置或调用失败时自动降级为本地模板生成，对外 JSON 结构保持不变。
+/rag/chat 链路：问题向量化 → 从 MySQL 召回知识块 → rerank → 拼装健康档案与资料 → 调用模型；
+MySQL 或模型不可用时逐级降级，对外 JSON 结构保持不变。
 build_diet_plan / build_sport_plan 沿用原有模板逻辑，不受影响。
 """
+import logging
 import re
 from typing import Any, Dict, List, Optional
 
-from . import llm, vector_store
+from . import knowledge_store, llm, reranker, vector_store
 from .knowledge import KNOWLEDGE
+
+logger = logging.getLogger("fitness_ai.rag")
 
 DAIRY = ("牛奶", "乳糖", "乳制品", "奶制品", "酸奶")
 EGG = ("鸡蛋", "蛋类", "蛋清")
@@ -118,7 +121,14 @@ def retrieve(text: str, k: int = 3) -> List[Dict[str, Any]]:
 
 
 def _sources(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [{"id": e["id"], "title": e["title"]} for e in entries]
+    """来源去重：同一知识条目可能命中多个块，对外只展示一次。"""
+    result, seen = [], set()
+    for entry in entries:
+        if entry["id"] in seen:
+            continue
+        seen.add(entry["id"])
+        result.append({"id": entry["id"], "title": entry["title"]})
+    return result
 
 
 def _cautions(health: Dict[str, Any], text: str) -> List[str]:
@@ -163,26 +173,52 @@ def _health_prompt(health: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _retrieve_docs(question: str, health: Dict[str, Any], k: int = 4):
-    """优先向量召回，模型不可用或无命中时退回关键词检索，返回 (文档列表, 检索方式)。
+def _retrieve_docs(question: str, health: Dict[str, Any]):
+    """优先从 MySQL 知识库召回，再做 rerank 精排，返回 (文档列表, 检索方式)。
 
-    向量检索只使用用户问题，避免健康档案里的疾病/旧伤关键词干扰语义排序；
-    关键词检索仍拼接健康档案，保持原有的疾病/忌口召回能力。
+    召回条数由 RAG_RECALL_K 控制（默认 10），精排保留 RAG_RERANK_K 条（默认 5）。
+    MySQL 不可用或无命中时，退回本地静态知识的向量/关键词检索。
     """
-    hits = vector_store.search(question, top_k=k)
-    if hits:
-        docs, seen = [], set()
-        for hit in hits:
-            if hit["id"] in seen:
-                continue
-            seen.add(hit["id"])
-            docs.append({"id": hit["id"], "title": hit["title"], "content": hit["text"]})
-        if docs:
-            return docs, "bge"
-    query = question + " " + _context_text(health)
-    entries = retrieve(query, k=3)
-    docs = [{"id": e["id"], "title": e["title"], "content": e["content"]} for e in entries]
-    return docs, "keyword"
+    use_rerank = reranker.enabled()
+    recall_k = reranker.recall_k() if use_rerank else 4
+
+    docs, retrieval = [], "mysql"
+    try:
+        docs = knowledge_store.search(question, top_k=recall_k)
+    except Exception as exc:  # noqa: BLE001 数据库异常时保证问答可用
+        logger.warning("MySQL 知识检索失败，回退静态知识: %s", exc)
+
+    if not docs:
+        hits = vector_store.search(question, top_k=recall_k)
+        retrieval = "bge"
+        if hits:
+            seen = set()
+            for hit in hits:
+                key = hit.get("chunk_id") or hit["id"]
+                if key in seen:
+                    continue
+                seen.add(key)
+                docs.append({
+                    "id": hit["id"],
+                    "title": hit["title"],
+                    "content": hit["text"],
+                    "chunk_id": key,
+                })
+        if not docs:
+            query = question + " " + _context_text(health)
+            entries = retrieve(query, k=recall_k)
+            docs = [{"id": e["id"], "title": e["title"], "content": e["content"]} for e in entries]
+            retrieval = "keyword"
+
+    if use_rerank:
+        docs, reranked = reranker.rerank(question, docs, top_k=reranker.rerank_k())
+        if reranked:
+            retrieval += "+rerank"
+        else:
+            docs = docs[:4]
+    else:
+        docs = docs[:4]
+    return docs, retrieval
 
 
 def _prompt_messages(question: str, health: Dict[str, Any], docs: List[Dict[str, Any]]):
@@ -223,7 +259,7 @@ def _template_answer(question: str, health: Dict[str, Any], docs: List[Dict[str,
 def answer_question(question: str, health: Dict[str, Any]) -> Dict[str, Any]:
     health = health or {}
     question = (question or "").strip()
-    docs, retrieval = _retrieve_docs(question, health, k=4)
+    docs, retrieval = _retrieve_docs(question, health)
 
     answer = None
     if llm.is_configured():
@@ -240,6 +276,17 @@ def answer_question(question: str, health: Dict[str, Any]) -> Dict[str, Any]:
         "answer": _template_answer(question, health, docs),
         "sources": _sources(docs),
         "engine": "template-rag-v1",
+        "retrieval": retrieval,
+    }
+
+
+def retrieve_context(question: str) -> Dict[str, Any]:
+    """只检索不生成，供 Dify 工作流前置检索使用。"""
+    docs, retrieval = _retrieve_docs(question, {})
+    context = "\n".join("[%s %s] %s" % (d["id"], d["title"], d["content"]) for d in docs)
+    return {
+        "context": context,
+        "sources": _sources(docs),
         "retrieval": retrieval,
     }
 

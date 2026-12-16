@@ -50,4 +50,13 @@ public class AiPlanController {
         Long userId = (Long) request.getAttribute("loginUserId");
         return Result.success(aiPlanService.history(type, pageNum, pageSize, userId));
     }
+
+    /**
+     * 采纳方案：饮食方案写入今日四餐，运动方案写入今日训练
+     */
+    @PostMapping("/{id}/adopt")
+    public Result<Map<String, Object>> adopt(@PathVariable Long id, HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("loginUserId");
+        return Result.success(aiPlanService.adopt(id, userId), "采纳成功");
+    }
 }

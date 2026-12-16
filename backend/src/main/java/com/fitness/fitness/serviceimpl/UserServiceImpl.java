@@ -9,10 +9,14 @@ import com.fitness.fitness.exception.BusinessException;
 import com.fitness.fitness.mapper.UserMapper;
 import com.fitness.fitness.service.UserService;
 import com.fitness.fitness.util.JwtUtil;
+import com.fitness.fitness.util.UploadFileUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
 import java.time.LocalDateTime;
 
 @Service
@@ -24,6 +28,8 @@ public class UserServiceImpl implements UserService {
     private UserMapper userMapper;
     @Autowired
     private JwtUtil jwtUtil;
+    @Autowired
+    private UploadFileUtil fileUtil;
 
     @Override
     public String login(LoginDTO dto) {
@@ -99,9 +105,15 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public void updateAvatar(String avatarUrl, Long userId) {
+    public void updateAvatar(MultipartFile file, Long userId) {
         User user = userMapper.selectById(userId);
         if (user == null) throw new BusinessException("用户不存在");
+        String avatarUrl;
+        try {
+            avatarUrl = fileUtil.uploadImg(file);
+        } catch (IOException e) {
+            throw new BusinessException("头像上传失败");
+        }
         user.setAvatar(avatarUrl);
         user.setUpdateTime(LocalDateTime.now());
         userMapper.updateById(user);

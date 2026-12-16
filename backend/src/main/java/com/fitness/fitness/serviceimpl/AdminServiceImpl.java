@@ -5,12 +5,15 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fitness.fitness.entity.Community;
 import com.fitness.fitness.entity.CommunityComment;
 import com.fitness.fitness.entity.Food;
+import com.fitness.fitness.entity.News;
 import com.fitness.fitness.entity.SysLog;
 import com.fitness.fitness.entity.User;
 import com.fitness.fitness.exception.BusinessException;
 import com.fitness.fitness.mapper.CommunityCommentMapper;
 import com.fitness.fitness.mapper.CommunityMapper;
 import com.fitness.fitness.mapper.FoodMapper;
+import com.fitness.fitness.mapper.MedicalReportMapper;
+import com.fitness.fitness.mapper.NewsMapper;
 import com.fitness.fitness.mapper.SysLogMapper;
 import com.fitness.fitness.mapper.UserMapper;
 import com.fitness.fitness.service.AdminService;
@@ -19,7 +22,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Service
 public class AdminServiceImpl implements AdminService {
@@ -36,6 +42,30 @@ public class AdminServiceImpl implements AdminService {
     private SysLogMapper sysLogMapper;
     @Autowired
     private FoodMapper foodMapper;
+    @Autowired
+    private NewsMapper newsMapper;
+    @Autowired
+    private MedicalReportMapper medicalReportMapper;
+
+    @Override
+    public Map<String, Object> overview() {
+        LocalDateTime todayStart = LocalDate.now().atStartOfDay();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("totalUsers", userMapper.selectCount(null));
+        data.put("activeUsers", userMapper.selectCount(Wrappers.<User>lambdaQuery()
+                .eq(User::getStatus, 1)));
+        data.put("todayUsers", userMapper.selectCount(Wrappers.<User>lambdaQuery()
+                .ge(User::getCreateTime, todayStart)));
+        data.put("totalPosts", communityMapper.selectCount(null));
+        data.put("todayPosts", communityMapper.selectCount(Wrappers.<Community>lambdaQuery()
+                .ge(Community::getCreateTime, todayStart)));
+        data.put("totalComments", commentMapper.selectCount(null));
+        data.put("totalNews", newsMapper.selectCount(Wrappers.<News>lambdaQuery()
+                .eq(News::getStatus, 1)));
+        data.put("totalFoods", foodMapper.selectCount(null));
+        data.put("totalReports", medicalReportMapper.selectCount(null));
+        return data;
+    }
 
     @Override
     public Page<User> pageUsers(Long pageNum, Long pageSize, String keyword) {

@@ -1,11 +1,13 @@
 package com.fitness.fitness.service;
 
 import com.fitness.fitness.entity.MedicalReport;
+import com.fitness.fitness.entity.ReportAnalysis;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 public interface ReportService {
 
@@ -17,6 +19,18 @@ public interface ReportService {
 
     /** 查询报告详情，仅限本人 */
     MedicalReport getDetail(Long id, Long userId);
+
+    /** 对已归档报告执行 OCR 识别并保存文本 */
+    MedicalReport recognize(Long id, Long userId);
+
+    /** AI 解读报告：结合 OCR 文本与健康档案生成分析与建议 */
+    Map<String, Object> analyze(Long id, Long userId);
+
+    /** AI 解读历史（最近 30 条） */
+    List<ReportAnalysis> analysisHistory(Long userId);
+
+    /** 删除一条解读历史 */
+    void deleteAnalysis(Long id, Long userId);
 
     /** 删除报告及磁盘文件，仅限本人 */
     void delete(Long id, Long userId);

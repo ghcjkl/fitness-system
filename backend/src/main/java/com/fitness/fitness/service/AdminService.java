@@ -5,7 +5,13 @@ import com.fitness.fitness.entity.Food;
 import com.fitness.fitness.entity.SysLog;
 import com.fitness.fitness.entity.User;
 
+import java.util.Map;
+
 public interface AdminService {
+
+    /** 管理端数据概览 */
+    Map<String, Object> overview();
+
     Page<User> pageUsers(Long pageNum, Long pageSize, String keyword);
     void updateUserStatus(Long targetId, Integer status, Long adminId);
     void resetPassword(Long targetId);

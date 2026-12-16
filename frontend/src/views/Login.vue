@@ -1,37 +1,30 @@
 <template>
   <div class="auth-shell">
     <section class="auth-visual">
-      <div class="glow"></div>
-      <div class="grid-dots"></div>
-
       <div class="visual-brand">
         <div class="brand-mark">
-          <app-icon name="sport" :size="19" :stroke-width="2.1" />
+          <app-icon name="health" :size="19" :stroke-width="2.1" />
         </div>
-        <span>FitLife</span>
+        <span>日常健康</span>
       </div>
 
       <div class="visual-copy">
-        <span class="pill">RAG · 个性化健康助手</span>
+        <span class="pill">记录每一天</span>
         <h1>
-          把训练、饮食<br />
-          和身体数据<br />
-          <span class="accent">放进同一个节奏里。</span>
+          了解身体，<br />
+          留下记录，<br />
+          <span class="accent">慢慢变得更好。</span>
         </h1>
-        <p>记录每一次运动与每一餐，系统根据你的健康档案，给出可执行的训练与饮食建议。</p>
+        <p>把饮食、运动和身体变化放在一起，找到适合自己的生活节奏。</p>
 
         <ul class="feature-list">
-          <li><span class="dot"></span>运动热量按 MET 模型自动换算</li>
-          <li><span class="dot"></span>每日营养目标与餐食推荐</li>
-          <li><span class="dot"></span>AI 结合健康档案回答你的问题</li>
+          <li><span class="dot"></span>记录每天的运动和饮食</li>
+          <li><span class="dot"></span>查看身体数据的变化</li>
+          <li><span class="dot"></span>获取适合自己的健康建议</li>
         </ul>
       </div>
 
-      <div class="visual-meta">
-        <div><strong>16</strong><span>项运动热量模型</span></div>
-        <div><strong>40+</strong><span>种食材营养库</span></div>
-        <div><strong>7 / 30 / 90</strong><span>天趋势追踪</span></div>
-      </div>
+      <div class="visual-meta">饮食 · 运动 · 健康档案</div>
     </section>
 
     <section class="auth-panel">
@@ -425,5 +418,22 @@ const handleRegister = async () => {
     min-height: 100vh;
     background: linear-gradient(180deg, #f2f7ec 0%, #ffffff 42%);
   }
+}
+
+.auth-shell { background: var(--app-bg); }
+.auth-visual { color: var(--ink); background: #eaf1ec; }
+.brand-mark { color: #fff; background: var(--brand); box-shadow: none; border-radius: 9px; }
+.pill { padding: 0; border: 0; border-radius: 0; color: var(--brand); background: transparent; letter-spacing: .12em; }
+.visual-copy h1 { font-weight: 700; letter-spacing: -.04em; }
+.visual-copy h1 .accent { color: var(--brand); }
+.visual-copy p, .feature-list li { color: #5f7165; }
+.feature-list .dot { background: var(--brand); box-shadow: none; }
+.visual-meta { border-color: #d4dfd6; color: var(--muted); font-size: 12px; letter-spacing: .12em; }
+.auth-panel { background: #fff; }
+.auth-form :deep(.el-input__wrapper) { border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.submit, .submit:hover { border-radius: 8px; background: var(--brand); box-shadow: none; }
+.submit:hover { background: #174638; transform: none; }
+@media (max-width: 960px) {
+  .auth-panel { background: #fff; }
 }
 </style>

@@ -1,5 +1,6 @@
 import request from './request'
 
+export const getAdminOverview = () => request.get('/admin/overview')
 export const getAdminUsers = (params) => request.get('/admin/users', { params })
 export const updateUserStatus = (id, status) =>
   request.post(`/admin/user/${id}/status`, null, { params: { status } })

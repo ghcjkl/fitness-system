@@ -12,7 +12,7 @@
 
       <!-- 每日营养目标 -->
       <div style="margin-bottom:18px;">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;">
+        <div class="goal-head">
           <b>每日营养目标</b>
           <span style="font-size:12px;color:#7b8f82;">{{ goal.basis }}</span>
         </div>
@@ -399,7 +399,24 @@ onMounted(() => {
 .diet-img { width: 100px; height: 100px; object-fit: cover; border-radius: 4px; display: block; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 
+.goal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.goal-head b {
+  white-space: nowrap;
+}
+
 @media (max-width: 768px) {
+  .goal-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
   .goal-row {
     flex-wrap: wrap;
     row-gap: 4px;

@@ -1,8 +1,26 @@
 <template>
   <div class="admin-page">
-    <h2 class="page-title">管理后台</h2>
+    <header class="admin-head">
+      <div><span class="eyebrow">WORKSPACE / 管理工作台</span><h2 class="page-title">管理后台</h2><p>用户、内容与系统数据，集中在这里管理。</p></div>
+      <span class="admin-head-badge">系统管理</span>
+    </header>
 
-    <el-tabs v-model="tab">
+    <el-tabs v-model="tab" class="admin-tabs">
+      <!-- 数据概览 -->
+      <el-tab-pane label="数据概览" name="overview">
+        <div class="overview-head">
+          <span>系统数据实时统计</span>
+          <el-button link type="primary" :loading="loadingOverview" @click="loadOverview">刷新</el-button>
+        </div>
+        <div v-loading="loadingOverview" class="overview-grid">
+          <div v-for="(card, index) in overviewCards" :key="card.key" class="overview-card" :class="{ 'overview-card-primary': index === 0 }">
+            <span class="overview-label">{{ card.label }}</span>
+            <strong class="overview-value">{{ overview[card.key] ?? 0 }}</strong>
+            <span class="overview-note">{{ card.note }}</span>
+          </div>
+        </div>
+      </el-tab-pane>
+
       <!-- 用户管理 -->
       <el-tab-pane label="用户管理" name="users">
         <div class="toolbar">
@@ -31,7 +49,7 @@
           <el-table-column label="注册时间" width="165">
             <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="170" fixed="right">
+          <el-table-column label="操作" width="170">
             <template #default="{ row }">
               <el-button link :type="row.status === 0 ? 'success' : 'warning'" @click="toggleStatus(row)">
                 {{ row.status === 0 ? '启用' : '禁用' }}
@@ -93,7 +111,7 @@
           <el-table-column prop="carb" label="碳水(g)" width="90" />
           <el-table-column prop="fat" label="脂肪(g)" width="90" />
           <el-table-column prop="standardPortion" label="常见份量" min-width="110" />
-          <el-table-column label="操作" width="130" fixed="right">
+          <el-table-column label="操作" width="130">
             <template #default="{ row }">
               <el-button link type="primary" @click="openFoodDialog(row)">编辑</el-button>
               <el-button link type="danger" @click="removeFood(row)">删除</el-button>
@@ -205,14 +223,41 @@
 import { ref, reactive, watch, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  getAdminUsers, updateUserStatus, resetUserPassword, getAdminLogs, adminDeleteCommunity,
-  getAdminFoods, createFood, updateFood, deleteFood
+  getAdminOverview, getAdminUsers, updateUserStatus, resetUserPassword, getAdminLogs,
+  adminDeleteCommunity, getAdminFoods, createFood, updateFood, deleteFood
 } from '../api/admin'
 import { communityPage } from '../api/community'
 import { getFoodCategories } from '../api/food'
 
-const tab = ref('users')
+const tab = ref('overview')
 const pageSize = 10
+
+// 数据概览
+const overview = ref({})
+const loadingOverview = ref(false)
+const overviewCards = [
+  { key: 'totalUsers', label: '总用户数', note: '已注册账号' },
+  { key: 'activeUsers', label: '正常用户', note: '未被禁用' },
+  { key: 'todayUsers', label: '今日新增', note: '今天注册' },
+  { key: 'totalPosts', label: '社区动态', note: '累计发布' },
+  { key: 'todayPosts', label: '今日动态', note: '今天发布' },
+  { key: 'totalComments', label: '评论总数', note: '累计互动' },
+  { key: 'totalNews', label: '已发布资讯', note: '前台可见' },
+  { key: 'totalFoods', label: '食材库', note: '可检索食材' },
+  { key: 'totalReports', label: '体检报告', note: '累计归档' }
+]
+
+const loadOverview = async () => {
+  loadingOverview.value = true
+  try {
+    const res = await getAdminOverview()
+    overview.value = res.data || {}
+  } catch (e) {
+    ElMessage.error(e.message || '加载失败')
+  } finally {
+    loadingOverview.value = false
+  }
+}
 
 const users = ref([])
 const userPage = ref(1)
@@ -402,12 +447,14 @@ const loadLogs = async () => {
 }
 
 watch(tab, (value) => {
+  if (value === 'overview') loadOverview()
   if (value === 'community' && !posts.value.length) loadPosts()
   if (value === 'logs' && !logs.value.length) loadLogs()
   if (value === 'foods' && !foods.value.length) loadFoods()
 })
 
 onMounted(async () => {
+  loadOverview()
   loadUsers()
   try {
     const res = await getFoodCategories()
@@ -423,17 +470,112 @@ onMounted(async () => {
 .pager { justify-content: center; margin-top: 18px; }
 .alias { color: #7b8f82; font-size: 12px; }
 
+/* 数据概览 */
+.overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  min-height: 120px;
+}
+
+.overview-card {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.overview-label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.overview-value {
+  margin: 12px 0 6px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-note {
+  font-size: 11.5px;
+  color: #98a59b;
+}
+
+.admin-page { max-width: 1180px; }
+.admin-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 4px 0 26px; }
+.eyebrow { color: var(--brand); font-size: 10.5px; font-weight: 700; letter-spacing: .15em; }
+.page-title { margin: 10px 0 7px; font-size: 30px; letter-spacing: -.04em; }
+.admin-head p { margin: 0; color: var(--muted); font-size: 13px; }
+.admin-head-badge { padding: 7px 11px; border: 1px solid #d8e5d8; border-radius: 7px; color: var(--brand); font-size: 11px; white-space: nowrap; }
+.admin-tabs { padding: 8px 24px 26px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.admin-tabs :deep(.el-tabs__header) { margin-bottom: 24px; }
+.admin-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; background: var(--line); }
+.admin-tabs :deep(.el-tabs__item) { height: 52px; padding: 0 18px; color: #718275; font-size: 13px; }
+.admin-tabs :deep(.el-tabs__item.is-active) { color: var(--brand); font-weight: 700; }
+.admin-tabs :deep(.el-tabs__active-bar) { height: 2px; background: var(--brand); }
+.overview-head { margin-bottom: 17px; }
+.overview-grid { gap: 12px; }
+.overview-card { min-height: 136px; padding: 22px 24px; border-radius: 10px; background: #fafbf9; }
+.overview-value { margin: 17px 0 9px; font-size: 34px; }
+.overview-card-primary { border-color: var(--brand); background: var(--brand); }
+.overview-card-primary .overview-label, .overview-card-primary .overview-note { color: #c7dccc; }
+.overview-card-primary .overview-value { color: #fff; }
+.toolbar { padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: #f8faf7; }
+.admin-tabs :deep(.el-table) { --el-table-header-bg-color: #f7faf6; --el-table-row-hover-bg-color: #f8faf7; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.admin-tabs :deep(.el-table th.el-table__cell) { color: #65796a; font-size: 11.5px; font-weight: 600; }
+.admin-tabs :deep(.el-table td.el-table__cell) { color: var(--ink-soft); }
+
+@media (max-width: 768px) {
+  .overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 768px) {
   .admin-page {
     padding: 0;
   }
 
   .page-title {
-    font-size: 20px;
+    font-size: 25px;
+  }
+  .admin-head { margin-bottom: 18px; }
+  .admin-head-badge { display: none; }
+  .admin-tabs { padding: 4px 13px 20px; }
+  .admin-tabs :deep(.el-tabs__item) { padding: 0 12px; }
+  .overview-card { min-height: 120px; padding: 17px; }
+  .overview-value { font-size: 28px; }
+
+  .toolbar :deep(.el-input),
+  .toolbar :deep(.el-select) {
+    width: 100% !important;
   }
 
-  .toolbar :deep(.el-input) {
-    width: 100% !important;
+  /* 弹窗内两列表单在手机上改为单列 */
+  :deep(.el-col-12) {
+    max-width: 100%;
+    flex: 0 0 100%;
   }
 }
 </style>

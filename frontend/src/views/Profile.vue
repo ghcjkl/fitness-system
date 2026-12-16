@@ -1,9 +1,5 @@
 <template>
   <div class="profile-page">
-    <span class="aura a1" aria-hidden="true"></span>
-    <span class="aura a2" aria-hidden="true"></span>
-    <span class="aura a3" aria-hidden="true"></span>
-
     <!-- 身份卡 -->
     <section class="glass glass-hero">
       <div class="hero-left">
@@ -20,11 +16,11 @@
         </el-upload>
 
         <div class="hero-id">
-          <span class="kicker">Health Profile</span>
+            <span class="kicker">个人账户</span>
           <h1 class="hero-name">{{ pf.nickname || username || '健身用户' }}</h1>
           <div class="hero-chips">
             <span class="chip">@{{ username || '未登录' }}</span>
-            <span class="chip soft">绿色健身计划</span>
+            <span class="chip soft">健康记录</span>
           </div>
           <span class="hero-tip">点击头像更换</span>
         </div>
@@ -590,4 +586,22 @@ onMounted(load)
     animation: none;
   }
 }
+
+.profile-page { max-width: 1120px; padding: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.glass { border: 1px solid var(--line); background: #fff; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.glass-hero, .glass-panel { border-radius: 14px; animation: none; }
+.avatar-halo { display: none; }
+.avatar { border-color: var(--line); background: #eaf1ec; box-shadow: none; }
+.avatar-shell:hover .avatar { transform: none; }
+.avatar-badge { border-color: #fff; background: var(--brand); color: #fff; box-shadow: none; }
+.avatar-shell:hover .avatar-badge { transform: none; }
+.chip, .chip.soft { border-color: var(--line); border-radius: 6px; background: #f7f9f6; box-shadow: none; color: var(--ink-soft); backdrop-filter: none; }
+.hero-mark { border-color: var(--line); background: #f7f9f6; box-shadow: none; }
+.panel-icon { border-color: var(--line); border-radius: 8px; background: var(--mint); box-shadow: none; }
+.panel-form :deep(.el-input__wrapper) { border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px var(--line) inset; backdrop-filter: none; }
+.panel-form :deep(.el-input__wrapper.is-focus) { background: #fff; box-shadow: 0 0 0 1px var(--brand) inset, 0 0 0 3px rgba(28, 85, 70, .1); }
+.act-btn, .act-btn:hover { border: 0; border-radius: 8px; background: var(--brand); box-shadow: none; transform: none; }
+.act-btn:hover { background: #174638; }
+.act-icon { color: #fff; }
+@media (max-width: 900px) { .profile-page { padding: 0; } }
 </style>

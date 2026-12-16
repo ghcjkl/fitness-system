@@ -6,7 +6,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
 
 public interface CommunityMapper extends BaseMapper<Community> {
-    /** 动态点赞，点赞数+1 */
-    @Update("UPDATE community SET like_count = like_count + 1 WHERE id = #{id}")
-    void addLike(@Param("id") Long id);
+    /** 点赞数增减，delta 为 +1 或 -1，最低减到 0 */
+    @Update("UPDATE community SET like_count = GREATEST(like_count + #{delta}, 0) WHERE id = #{id}")
+    void addLike(@Param("id") Long id, @Param("delta") int delta);
 }

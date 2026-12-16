@@ -3,11 +3,11 @@
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark">
-          <app-icon name="sport" :size="19" :stroke-width="2.1" />
+          <app-icon name="health" :size="19" :stroke-width="2.1" />
         </div>
         <div class="brand-text">
-          <strong>FitLife</strong>
-          <span>个性化健康管理</span>
+          <strong>日常健康</strong>
+          <span>记录每一天</span>
         </div>
       </div>
 
@@ -25,29 +25,37 @@
           >
             <app-icon :name="item.icon" :size="19" />
             <span class="nav-label">{{ item.label }}</span>
+            <span v-if="item.badge" class="nav-badge">{{ item.badge > 99 ? '99+' : item.badge }}</span>
           </button>
         </div>
       </nav>
 
       <div class="sidebar-foot">
-        <div class="foot-card">
-          <app-icon name="flame" :size="18" />
-          <div>
-            <strong>保持节奏</strong>
-            <span>每天记录一点</span>
+        <button class="foot-card" type="button" @click="router.push('/profile')">
+          <div class="foot-avatar">{{ initial }}</div>
+          <div class="foot-user">
+            <strong>{{ displayName || '用户' }}</strong>
+            <span>{{ isAdmin ? '管理员' : '个人账户' }}</span>
           </div>
-        </div>
+          <app-icon name="arrow" :size="15" />
+        </button>
       </div>
     </aside>
 
     <div class="main">
       <header class="topbar">
-        <div class="topbar-title">
-          <h2>{{ currentTitle }}</h2>
-          <span>{{ todayText }}</span>
+        <div class="topbar-left">
+          <button class="menu-btn" type="button" aria-label="全部功能" @click="menuOpen = true">
+            <app-icon name="menu" :size="19" />
+          </button>
+          <div class="topbar-title">
+            <h2>健康管理 <span class="crumb-separator">/</span> {{ currentTitle }}</h2>
+            <span>{{ todayText }}</span>
+          </div>
         </div>
 
         <div class="topbar-right">
+          <span class="topbar-date">{{ todayText }}</span>
           <div class="user">
             <div class="avatar">
               <img v-if="avatar && !avatarError" :src="avatar" alt="avatar" @error="avatarError = true" />
@@ -82,13 +90,47 @@
         <span>{{ item.label }}</span>
       </button>
     </nav>
+
+    <transition name="sheet-fade">
+      <div v-if="menuOpen" class="mobile-menu" @click.self="menuOpen = false">
+        <div class="mobile-sheet">
+          <div class="sheet-head">
+            <div>
+              <b>全部功能</b>
+              <span>快速前往其他页面</span>
+            </div>
+            <button class="sheet-close" type="button" aria-label="关闭" @click="menuOpen = false">
+              <app-icon name="close" :size="17" />
+            </button>
+          </div>
+          <div v-for="group in menus" :key="group.title" class="sheet-group">
+            <div class="sheet-group-title">{{ group.title }}</div>
+            <div class="sheet-grid">
+              <button
+                v-for="item in group.items"
+                :key="item.path"
+                type="button"
+                class="sheet-item"
+                :class="{ active: route.path === item.path }"
+                @click="goMenu(item.path)"
+              >
+                <app-icon :name="item.icon" :size="20" />
+                <span>{{ item.label }}</span>
+                <span v-if="item.badge" class="sheet-badge">{{ item.badge > 99 ? '99+' : item.badge }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </transition>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getUserInfo } from '../api/user'
+import { friendUnreadCount, friendRequestCount } from '../api/friend'
 import AppIcon from '../components/AppIcon.vue'
 
 const route = useRoute()
@@ -96,6 +138,19 @@ const router = useRouter()
 const info = ref({})
 const isAdmin = ref(false)
 const avatarError = ref(false)
+// 手机端「全部功能」面板
+const menuOpen = ref(false)
+// 朋友未读提示：未读私信 + 待处理好友申请
+const friendBadge = ref(0)
+let badgeTimer = null
+
+const refreshFriendBadge = async () => {
+  try {
+    const [unread, applies] = await Promise.all([friendUnreadCount(), friendRequestCount()])
+    const unreadCount = unread.data && unread.data.count ? Number(unread.data.count) : 0
+    friendBadge.value = unreadCount + Number(applies.data || 0)
+  } catch (e) { /* 角标失败不影响主流程 */ }
+}
 
 const displayName = computed(() => info.value.nickname || info.value.username || '')
 const avatar = computed(() => info.value.avatar || '')
@@ -108,9 +163,14 @@ const titles = {
   '/diet': '饮食打卡',
   '/food': '食材百科',
   '/community': '社区分享',
+  '/friends': '朋友',
   '/report': '体检报告',
-  '/ai': 'AI 方案',
+  '/ai': '健康助手',
+  '/ai/history': '问答历史',
   '/stats': '数据可视化',
+  '/knowledge': 'AI 知识库',
+  '/news': '健康资讯',
+  '/news/manage': '资讯管理',
   '/admin': '管理后台',
   '/profile': '个人中心'
 }
@@ -118,7 +178,7 @@ const currentTitle = computed(() => titles[route.path] || '健康管理')
 
 const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const now = new Date()
-const todayText = `${now.getMonth() + 1}月${now.getDate()}日 ${week[now.getDay()]}`
+const todayText = `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日 · ${week[now.getDay()]}`
 
 const menus = computed(() => {
   const groups = [
@@ -129,7 +189,6 @@ const menus = computed(() => {
         { path: '/health', label: '健康档案', icon: 'health' },
         { path: '/sport', label: '运动打卡', icon: 'sport' },
         { path: '/diet', label: '饮食打卡', icon: 'diet' },
-        { path: '/food', label: '食材百科', icon: 'food' },
         { path: '/report', label: '体检报告', icon: 'report' }
       ]
     },
@@ -137,13 +196,26 @@ const menus = computed(() => {
       title: '洞察',
       items: [
         { path: '/stats', label: '数据可视化', icon: 'stats' },
-        { path: '/ai', label: 'AI 方案', icon: 'ai' }
+        { path: '/ai', label: '健康助手', icon: 'ai' },
+        { path: '/ai/history', label: '问答历史', icon: 'clock' },
+        { path: '/news', label: '健康资讯', icon: 'news' }
       ]
     },
-    { title: '社区', items: [{ path: '/community', label: '社区分享', icon: 'community' }] }
+    { title: '社区', items: [
+      { path: '/community', label: '社区分享', icon: 'community' },
+      { path: '/friends', label: '朋友', icon: 'users', badge: friendBadge.value }
+    ] }
   ]
   if (isAdmin.value) {
-    groups.push({ title: '管理', items: [{ path: '/admin', label: '管理后台', icon: 'admin' }] })
+    groups.push({
+      title: '管理',
+      items: [
+        { path: '/food', label: '食材百科', icon: 'food' },
+        { path: '/news/manage', label: '资讯管理', icon: 'news' },
+        { path: '/knowledge', label: 'AI 知识库', icon: 'ai' },
+        { path: '/admin', label: '管理后台', icon: 'admin' }
+      ]
+    })
   }
   groups.push({ title: '账户', items: [{ path: '/profile', label: '个人中心', icon: 'profile' }] })
   return groups
@@ -162,6 +234,11 @@ const logout = () => {
   router.push('/login')
 }
 
+const goMenu = (path) => {
+  menuOpen.value = false
+  if (route.path !== path) router.push(path)
+}
+
 onMounted(async () => {
   try {
     const res = await getUserInfo()
@@ -170,6 +247,16 @@ onMounted(async () => {
   } catch (e) {
     /* 头部信息失败不影响页面 */
   }
+  refreshFriendBadge()
+  badgeTimer = setInterval(refreshFriendBadge, 30000)
+  window.addEventListener('friend-badge-refresh', refreshFriendBadge)
+})
+
+watch(() => route.path, refreshFriendBadge)
+
+onBeforeUnmount(() => {
+  if (badgeTimer) clearInterval(badgeTimer)
+  window.removeEventListener('friend-badge-refresh', refreshFriendBadge)
 })
 </script>
 
@@ -303,6 +390,26 @@ onMounted(async () => {
   color: var(--brand);
 }
 
+.nav-badge {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.nav-item.active .nav-badge {
+  background: #fff;
+  color: #e5484d;
+}
+
 .sidebar-foot {
   position: relative;
   padding: 14px 4px 0;
@@ -354,6 +461,26 @@ onMounted(async () => {
   border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow: 0 14px 34px rgba(20, 53, 42, 0.08);
   backdrop-filter: blur(16px) saturate(1.4);
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.menu-btn {
+  display: none;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  place-items: center;
+  border: none;
+  border-radius: 10px;
+  background: #f2f5f1;
+  color: #4a6154;
+  cursor: pointer;
 }
 
 .topbar-title h2 {
@@ -433,6 +560,139 @@ onMounted(async () => {
   display: none;
 }
 
+/* 手机端「全部功能」面板 */
+.mobile-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(20, 53, 42, 0.38);
+  backdrop-filter: blur(2px);
+}
+
+.mobile-sheet {
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 16px 16px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--surface);
+  box-shadow: 0 -18px 40px rgba(20, 53, 42, 0.2);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet-head b {
+  display: block;
+  font-size: 15px;
+}
+
+.sheet-head span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sheet-close {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 9px;
+  background: #f2f5f1;
+  color: #5b6b63;
+  cursor: pointer;
+}
+
+.sheet-group {
+  margin-top: 12px;
+}
+
+.sheet-group-title {
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sheet-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 4px 8px;
+  border: 1px solid rgba(20, 53, 42, 0.06);
+  border-radius: 14px;
+  background: #f7faf4;
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.sheet-item span {
+  white-space: nowrap;
+}
+
+.sheet-item.active {
+  border-color: rgba(31, 92, 69, 0.22);
+  background: #eef7e6;
+  color: var(--brand-2);
+  font-weight: 600;
+}
+
+.sheet-badge {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sheet-fade-enter-active,
+.sheet-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.sheet-fade-enter-active .mobile-sheet,
+.sheet-fade-leave-active .mobile-sheet {
+  transition: transform 0.24s ease;
+}
+
+.sheet-fade-enter-from,
+.sheet-fade-leave-to {
+  opacity: 0;
+}
+
+.sheet-fade-enter-from .mobile-sheet,
+.sheet-fade-leave-to .mobile-sheet {
+  transform: translateY(100%);
+}
+
 @media (max-width: 960px) {
   .shell {
     padding-left: 104px;
@@ -501,6 +761,22 @@ onMounted(async () => {
 
   .topbar-title h2 {
     font-size: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .menu-btn {
+    display: grid;
+  }
+
+  .topbar-left {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .topbar-title {
+    min-width: 0;
   }
 
   .topbar-right {
@@ -579,5 +855,84 @@ onMounted(async () => {
   .mnav-item {
     font-size: 10px;
   }
+}
+
+/* 简约健康日志：固定浅色导航与轻量内容框架 */
+.shell {
+  padding-left: 232px;
+  background: var(--app-bg);
+  background-attachment: initial;
+}
+
+.sidebar {
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 232px;
+  padding: 28px 16px 20px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+}
+
+.sidebar::before { display: none; }
+.brand { gap: 12px; padding: 0 11px 39px; }
+.brand-mark { width: 35px; height: 35px; border-radius: 9px; background: var(--brand); color: #fff; box-shadow: none; }
+.brand-text strong { color: var(--ink); font-size: 17px; }
+.brand-text span { color: var(--muted); }
+.nav { padding: 0; }
+.nav::-webkit-scrollbar-thumb { background: #dce5dd; }
+.nav-group + .nav-group { margin-top: 24px; }
+.nav-title { padding: 0 12px 9px; color: #98a59b; font-size: 11px; letter-spacing: .12em; }
+.nav-item { min-height: 44px; gap: 12px; margin-bottom: 2px; border-radius: 9px; color: #586a60; transition: background .18s ease, color .18s ease; }
+.nav-item:hover { color: var(--brand); background: #f4f7f4; }
+.nav-item.active { position: relative; color: var(--brand); background: #eaf1ec; box-shadow: none; }
+.nav-item.active::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--brand); }
+.nav-item.active :deep(svg) { color: var(--brand); }
+.sidebar-foot { padding: 16px 10px 0; border-top: 1px solid var(--line); }
+.foot-card { width: 100%; gap: 10px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); text-align: left; box-shadow: none; }
+.foot-card:hover { background: transparent; }
+.foot-avatar { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--brand); background: #e3ede5; font-size: 14px; font-weight: 700; }
+.foot-user { min-width: 0; flex: 1; }
+.foot-card strong { color: var(--ink); }
+.foot-card span { color: var(--muted); }
+.foot-card :deep(svg) { color: #a2aea5; }
+
+.topbar { top: 0; height: 71px; margin: 0 32px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--app-bg); box-shadow: none; backdrop-filter: none; }
+.topbar-title h2 { color: var(--ink-soft); font-size: 13px; font-weight: 500; }
+.crumb-separator { margin: 0 8px; color: #bdc6bd; }
+.topbar-title > span { display: none; }
+.topbar .user { display: none; }
+.topbar-right { gap: 20px; }
+.topbar-date { color: var(--muted); font-size: 12px; }
+.logout { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.content { width: 100%; max-width: 1520px; padding: 32px 32px 64px; margin: 0 auto; }
+
+.mobile-sheet { border-radius: 16px 16px 0 0; box-shadow: 0 -8px 28px rgba(30, 43, 38, .12); }
+.sheet-item { border-color: var(--line); border-radius: 8px; background: #fff; }
+.sheet-item.active { background: var(--mint); border-color: #cbded0; }
+
+@media (max-width: 960px) {
+  .shell { padding-left: 72px; }
+  .sidebar { width: 72px; padding: 24px 9px 16px; }
+  .brand { padding: 0 0 30px; }
+  .nav-item { padding: 10px 0; }
+  .topbar { margin: 0 20px; }
+  .content { padding: 28px 20px 56px; }
+}
+
+@media (max-width: 768px) {
+  .shell { padding-left: 0; }
+  .topbar { top: 0; height: 58px; margin: 0 16px; padding: 0; background: var(--app-bg); }
+  .topbar-title h2 { font-size: 13px; }
+  .topbar-date { display: none; }
+  .topbar .user { display: flex; }
+  .menu-btn, .logout { border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .content { padding: 24px 16px calc(90px + env(safe-area-inset-bottom)); }
+  .mobile-nav { left: 0; right: 0; bottom: 0; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: #fff; box-shadow: none; backdrop-filter: none; }
+  .mnav-item { border-radius: 8px; }
+  .mnav-item.active { color: var(--brand); background: var(--mint); }
 }
 </style>

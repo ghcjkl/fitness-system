@@ -1,4 +1,4 @@
-package com.fitness.fitness.config;
+package com.fitness.fitness.interceptor;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fitness.fitness.entity.User;

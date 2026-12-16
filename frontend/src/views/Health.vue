@@ -26,7 +26,7 @@
 
       <div class="hero-body">
         <div class="hero-top">
-          <span class="hero-kicker">Body Snapshot</span>
+          <span class="hero-kicker">身体数据</span>
           <span class="status-chip" :style="{
             color: status.color,
             borderColor: status.color + '55',
@@ -259,21 +259,21 @@ const status = computed(() => {
   if (!hasBasic.value) {
     return {
       label: '待填写',
-      color: '#9db3a3',
+      color: '#829089',
       tip: '补全身高、体重与年龄后，这里会自动生成你的身体概览。'
     }
   }
   const b = bmi.value
   if (b < 18.5) {
-    return { label: '偏瘦', color: '#8fd3a8', tip: '体重略低于健康区间，可适当增加主食与优质蛋白摄入。' }
+    return { label: '偏瘦', color: '#56866d', tip: '体重略低于健康区间，可适当增加主食与优质蛋白摄入。' }
   }
   if (b < 24) {
-    return { label: '标准', color: '#c8f169', tip: '体重处于健康区间，保持当前训练与饮食节奏即可。' }
+    return { label: '标准', color: '#1c5546', tip: '体重处于健康区间，保持当前训练与饮食节奏即可。' }
   }
   if (b < 28) {
-    return { label: '偏重', color: '#e0b25a', tip: '体重略高于健康区间，建议提高有氧频率并减少精制碳水。' }
+    return { label: '偏重', color: '#aa7844', tip: '体重略高于健康区间，建议提高有氧频率并减少精制碳水。' }
   }
-  return { label: '肥胖', color: '#e08170', tip: '体重明显超出健康区间，建议循序减重，必要时咨询专业人士。' }
+  return { label: '肥胖', color: '#ba695e', tip: '体重明显超出健康区间，建议循序减重，必要时咨询专业人士。' }
 })
 
 const bmr = computed(() => {
@@ -1085,5 +1085,26 @@ onMounted(load)
   .save-btn {
     width: 100%;
   }
+}
+
+.health-page { max-width: 1120px; gap: 20px; }
+.profile-hero { border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: none; color: var(--ink); animation: none; }
+.profile-hero::before { display: none; }
+.ring-track { stroke: #e9eee9; }
+.ring-center strong { color: var(--ink); }
+.ring-label { color: var(--muted); }
+.info-btn { border-color: #c9dacf; background: #f1f6f2; color: var(--brand); }
+.info-btn:hover { background: #e3ede5; color: var(--brand); transform: none; }
+.hero-kicker { color: var(--brand); letter-spacing: .1em; }
+.hero-title { color: var(--ink); }
+.hero-tip { color: var(--muted); }
+.metric { border: 0; border-left: 1px solid var(--line); border-radius: 0; background: transparent; }
+.metric > span, .metric strong i, .metric em { color: var(--muted); }
+.metric strong { color: var(--ink); }
+.panel { border-color: var(--line); border-radius: 14px; box-shadow: none; animation: none; }
+.panel-icon { border-radius: 8px; background: var(--mint); }
+@media (max-width: 768px) {
+  .profile-hero { padding: 20px 18px; }
+  .metric:nth-child(odd) { border-left: 0; }
 }
 </style>

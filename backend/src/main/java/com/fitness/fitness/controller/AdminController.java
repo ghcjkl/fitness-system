@@ -10,12 +10,22 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/admin")
 public class AdminController {
 
     @Autowired
     private AdminService adminService;
+
+    /**
+     * 数据概览：用户、动态、评论、资讯、食材、体检报告数量
+     */
+    @GetMapping("/overview")
+    public Result<Map<String, Object>> overview() {
+        return Result.success(adminService.overview());
+    }
 
     /**
      * 用户列表

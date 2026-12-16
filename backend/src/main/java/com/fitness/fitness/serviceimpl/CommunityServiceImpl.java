@@ -5,19 +5,29 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fitness.fitness.entity.Community;
 import com.fitness.fitness.entity.CommunityComment;
+import com.fitness.fitness.entity.CommunityLike;
 import com.fitness.fitness.entity.User;
 import com.fitness.fitness.exception.BusinessException;
 import com.fitness.fitness.mapper.CommunityCommentMapper;
+import com.fitness.fitness.mapper.CommunityLikeMapper;
 import com.fitness.fitness.mapper.CommunityMapper;
 import com.fitness.fitness.mapper.UserMapper;
 import com.fitness.fitness.service.CommunityService;
+import com.fitness.fitness.util.UploadFileUtil;
 import com.fitness.fitness.vo.CommentVO;
 import com.fitness.fitness.vo.CommunityVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,22 +42,56 @@ public class CommunityServiceImpl implements CommunityService {
     private UserMapper userMapper;
     @Autowired
     private CommunityCommentMapper commentMapper;
+    @Autowired
+    private CommunityLikeMapper likeMapper;
+    @Autowired
+    private UploadFileUtil fileUtil;
 
     @Override
-    public void publish(String content, String imgUrl, Long userId) {
+    public void publish(String content, MultipartFile[] imgs, Long userId) {
+        List<String> urls = new ArrayList<>();
+        if (imgs != null) {
+            if (imgs.length > 9) {
+                throw new BusinessException("最多上传 9 张图片");
+            }
+            for (MultipartFile img : imgs) {
+                if (img != null && !img.isEmpty()) {
+                    try {
+                        urls.add(fileUtil.uploadImg(img));
+                    } catch (IOException e) {
+                        throw new BusinessException("图片上传失败");
+                    }
+                }
+            }
+        }
         Community community = new Community();
         community.setUserId(userId);
         community.setContent(content);
-        community.setImgUrl(imgUrl);
+        community.setImgUrl(urls.isEmpty() ? null : String.join(",", urls));
         community.setLikeCount(0);
         community.setCreateTime(LocalDateTime.now());
         communityMapper.insert(community);
     }
 
     @Override
-    public Page<CommunityVO> pageAll(Long pageNum, Long pageSize) {
-        Page<Community> source = communityMapper.selectPage(new Page<>(pageNum, pageSize),
-                Wrappers.<Community>lambdaQuery().orderByDesc(Community::getCreateTime));
+    public Page<CommunityVO> pageAll(Long pageNum, Long pageSize, String keyword, Long userId) {
+        var query = Wrappers.<Community>lambdaQuery();
+        if (StringUtils.hasText(keyword)) {
+            String kw = keyword.trim();
+            // 同时支持按动态内容、发布者昵称或用户名搜索
+            List<Long> matchedUserIds = userMapper.selectList(Wrappers.<User>lambdaQuery()
+                            .select(User::getId)
+                            .and(w -> w.like(User::getNickname, kw).or().like(User::getUsername, kw)))
+                    .stream().map(User::getId).toList();
+            query.and(w -> {
+                w.like(Community::getContent, kw);
+                if (!matchedUserIds.isEmpty()) {
+                    w.or().in(Community::getUserId, matchedUserIds);
+                }
+            });
+        }
+        query.orderByDesc(Community::getCreateTime);
+        Page<Community> source = communityMapper.selectPage(new Page<>(pageNum, pageSize), query);
 
         List<Community> records = source.getRecords();
         Set<Long> userIds = records.stream().map(Community::getUserId).collect(Collectors.toSet());
@@ -63,6 +107,18 @@ public class CommunityServiceImpl implements CommunityService {
                 .stream()
                 .collect(Collectors.groupingBy(CommunityComment::getDynamicId, Collectors.counting()));
 
+        // 当前用户已点赞的动态ID
+        Set<Long> likedIds = new HashSet<>();
+        if (userId != null && !dynamicIds.isEmpty()) {
+            likedIds.addAll(likeMapper.selectList(Wrappers.<CommunityLike>lambdaQuery()
+                    .select(CommunityLike::getDynamicId)
+                    .eq(CommunityLike::getUserId, userId)
+                    .in(CommunityLike::getDynamicId, dynamicIds))
+                    .stream()
+                    .map(CommunityLike::getDynamicId)
+                    .toList());
+        }
+
         List<CommunityVO> voList = records.stream().map(item -> {
             CommunityVO vo = new CommunityVO();
             BeanUtil.copyProperties(item, vo);
@@ -73,6 +129,7 @@ public class CommunityServiceImpl implements CommunityService {
                 vo.setAvatar(user.getAvatar());
             }
             vo.setCommentCount(commentCountMap.getOrDefault(item.getId(), 0L).intValue());
+            vo.setLiked(likedIds.contains(item.getId()));
             return vo;
         }).toList();
 
@@ -82,11 +139,38 @@ public class CommunityServiceImpl implements CommunityService {
     }
 
     @Override
-    public void addLike(Long id) {
-        communityMapper.addLike(id);
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> toggleLike(Long id, Long userId) {
+        if (communityMapper.selectById(id) == null) {
+            throw new BusinessException("动态不存在或已被删除");
+        }
+        // 已点赞则取消，未点赞则新增，保证一人一赞
+        CommunityLike exist = likeMapper.selectOne(Wrappers.<CommunityLike>lambdaQuery()
+                .eq(CommunityLike::getDynamicId, id)
+                .eq(CommunityLike::getUserId, userId));
+        boolean liked;
+        if (exist != null) {
+            likeMapper.deleteById(exist.getId());
+            communityMapper.addLike(id, -1);
+            liked = false;
+        } else {
+            CommunityLike like = new CommunityLike();
+            like.setDynamicId(id);
+            like.setUserId(userId);
+            like.setCreateTime(LocalDateTime.now());
+            likeMapper.insert(like);
+            communityMapper.addLike(id, 1);
+            liked = true;
+        }
+        Community latest = communityMapper.selectById(id);
+        Map<String, Object> result = new HashMap<>();
+        result.put("liked", liked);
+        result.put("likeCount", latest == null || latest.getLikeCount() == null ? 0 : latest.getLikeCount());
+        return result;
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteMyDynamic(Long id, Long userId) {
         Community dynamic = communityMapper.selectById(id);
         if (dynamic == null || !dynamic.getUserId().equals(userId)) {
@@ -95,6 +179,8 @@ public class CommunityServiceImpl implements CommunityService {
         communityMapper.deleteById(id);
         commentMapper.delete(Wrappers.<CommunityComment>lambdaQuery()
                 .eq(CommunityComment::getDynamicId, id));
+        likeMapper.delete(Wrappers.<CommunityLike>lambdaQuery()
+                .eq(CommunityLike::getDynamicId, id));
     }
 
     @Override

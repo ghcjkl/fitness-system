@@ -1,6 +1,7 @@
 package com.fitness.fitness.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -19,4 +20,7 @@ public class AiPlan {
     // RAG溯源引用（JSON字符串）
     private String sources;
     private LocalDateTime createTime;
+    // 今天是否已采纳（非表字段）
+    @TableField(exist = false)
+    private Boolean adoptedToday;
 }

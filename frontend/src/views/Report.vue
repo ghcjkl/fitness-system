@@ -1,14 +1,20 @@
 <template>
   <div class="report-page">
+    <header class="page-head">
+      <div>
+        <span class="eyebrow">健康档案 · 报告</span>
+        <h1>体检报告</h1>
+        <p>归档报告、识别文字，并回看每次健康解读。</p>
+      </div>
+      <div class="stat"><strong>{{ list.length }}</strong><span>份已归档</span></div>
+    </header>
+
+    <div class="report-workspace">
     <section class="panel upload-panel">
       <div class="panel-head">
         <div>
-          <h3>体检报告归档</h3>
-          <p>上传 PDF 或图片报告，长期留存，随时回看</p>
-        </div>
-        <div class="stat">
-          <strong>{{ list.length }}</strong>
-          <span>份已归档</span>
+          <h3>上传报告</h3>
+          <p>支持 PDF 或图片，上传后可以预览和识别文字</p>
         </div>
       </div>
 
@@ -24,7 +30,7 @@
           <div class="upload-inner">
             <span class="upload-icon"><app-icon name="upload" :size="24" /></span>
             <strong>{{ selected ? selected.name : '拖拽报告到这里，或点击选择文件' }}</strong>
-            <span>{{ selected ? formatSize(selected.size) + ' · 点击可重新选择' : '支持 PDF / JPG / PNG，单个不超过 10MB' }}</span>
+            <span>{{ selected ? formatSize(selected.size) + ' · 点击可重新选择' : '支持 PDF / JPG / PNG，单个不超过 50MB' }}</span>
           </div>
         </el-upload>
 
@@ -66,9 +72,15 @@
             <div class="file-meta">
               <span>{{ item.reportDate || formatTime(item.createTime) }}</span>
               <em>{{ formatSize(item.fileSize) }}</em>
+              <em class="ocr-state" :class="{ done: item.ocrText }">{{ item.ocrText ? '已识别' : '未识别' }}</em>
             </div>
           </div>
           <div class="file-actions">
+            <button type="button" title="OCR 识别" :disabled="recognizingId === item.id"
+              @click="handleRecognize(item)">
+              <app-icon name="ai" :size="17" />
+              <span>{{ recognizingId === item.id ? '识别中' : '识别文字' }}</span>
+            </button>
             <button type="button" title="预览" @click="openPreview(item)">
               <app-icon name="eye" :size="17" />
             </button>
@@ -83,6 +95,38 @@
       </div>
 
       <el-empty v-if="!loading && !list.length" description="还没有上传体检报告，先归档第一份吧" :image-size="96" />
+    </section>
+    </div>
+
+    <section class="panel history-panel">
+      <div class="panel-head">
+        <div>
+          <h3>AI 解读历史</h3>
+          <p>每次 AI 解读都会自动保存，最多显示最近 30 条</p>
+        </div>
+        <button class="refresh" type="button" title="刷新" @click="loadAnalyses">
+          <app-icon name="refresh" :size="17" />
+        </button>
+      </div>
+
+      <div v-loading="analysisLoading" class="analysis-list">
+        <article v-for="a in analyses" :key="a.id" class="analysis-item">
+          <div class="analysis-main" @click="openAnalysis(a)">
+            <strong>{{ a.reportName || '体检报告解读' }}</strong>
+            <p>{{ summary(a.content) }}</p>
+            <span>{{ formatTime(a.createTime) }}</span>
+          </div>
+          <div class="analysis-actions">
+            <button type="button" title="查看" @click="openAnalysis(a)">
+              <app-icon name="eye" :size="16" />
+            </button>
+            <button type="button" class="danger" title="删除" @click="removeAnalysis(a)">
+              <app-icon name="trash" :size="16" />
+            </button>
+          </div>
+        </article>
+      </div>
+      <el-empty v-if="!analysisLoading && !analyses.length" description="还没有 AI 解读记录，识别报告后点「AI 解读」试试" :image-size="80" />
     </section>
 
     <el-dialog
@@ -103,13 +147,52 @@
         <el-button type="primary" @click="handleDownload(previewItem)">下载文件</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="ocrVisible"
+      :title="ocrItem.fileName ? `识别结果 · ${ocrItem.fileName}` : '识别结果'"
+      width="720px"
+      destroy-on-close
+    >
+      <div v-if="ocrItem.ocrText" class="ocr-result">
+        <p class="ocr-hint">已识别 {{ ocrItem.ocrText.length }} 个字符，可复制后用于健康分析</p>
+        <pre class="ocr-text">{{ ocrItem.ocrText }}</pre>
+        <div class="ocr-ai">
+          <el-button type="primary" :loading="analyzing" @click="handleAnalyze">AI 解读</el-button>
+          <span class="ocr-hint">结合健康档案分析异常指标，并给出饮食与运动建议</span>
+        </div>
+        <div v-if="analysis" class="ai-analysis">
+          <h4>AI 解读</h4>
+          <pre class="ocr-text analysis-text">{{ analysis }}</pre>
+        </div>
+      </div>
+      <el-empty v-else description="暂无识别文本，点击卡片上的识别按钮重新识别" :image-size="80" />
+      <template #footer>
+        <el-button @click="ocrVisible = false">关闭</el-button>
+        <el-button type="primary" :disabled="!ocrItem.ocrText" @click="copyOcrText">复制文本</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="analysisVisible"
+      :title="analysisItem.reportName ? `AI 解读 · ${analysisItem.reportName}` : 'AI 解读'"
+      width="720px"
+      destroy-on-close
+    >
+      <pre class="ocr-text analysis-text history-text">{{ analysisItem.content }}</pre>
+      <template #footer>
+        <el-button @click="analysisVisible = false">关闭</el-button>
+        <el-button type="primary" @click="copyAnalysis">复制文本</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { uploadReport, reportList, deleteReport } from '../api/report'
+import { uploadReport, reportList, deleteReport, recognizeReport, analyzeReport,
+  analysisHistory, deleteReportAnalysis } from '../api/report'
 import AppIcon from '../components/AppIcon.vue'
 
 const list = ref([])
@@ -117,6 +200,17 @@ const loading = ref(false)
 const uploading = ref(false)
 const selected = ref(null)
 const reportDate = ref('')
+
+const recognizingId = ref(null)
+const ocrVisible = ref(false)
+const ocrItem = ref({})
+const analyzing = ref(false)
+const analysis = ref('')
+
+const analyses = ref([])
+const analysisLoading = ref(false)
+const analysisVisible = ref(false)
+const analysisItem = ref({})
 
 const previewVisible = ref(false)
 const previewItem = ref({})
@@ -141,8 +235,8 @@ const handleFileChange = (uploadFile) => {
   if (!['pdf', 'jpg', 'jpeg', 'png'].includes(ext)) {
     return ElMessage.warning('仅支持 PDF、JPG、JPEG、PNG 格式')
   }
-  if (raw.size > 10 * 1024 * 1024) {
-    return ElMessage.warning('文件不能超过 10MB')
+  if (raw.size > 50 * 1024 * 1024) {
+    return ElMessage.warning('文件不能超过 50MB')
   }
   selected.value = raw
 }
@@ -152,7 +246,8 @@ const handleUpload = async () => {
   uploading.value = true
   try {
     const res = await uploadReport(selected.value, reportDate.value)
-    ElMessage.success(res.msg || '报告上传成功')
+    const report = res.data || {}
+    ElMessage.success(report.ocrText ? '报告上传并识别成功' : (res.msg || '报告上传成功'))
     selected.value = null
     reportDate.value = ''
     await load()
@@ -160,6 +255,102 @@ const handleUpload = async () => {
     ElMessage.error(e.message || '上传失败')
   } finally {
     uploading.value = false
+  }
+}
+
+const handleRecognize = async (item) => {
+  if (recognizingId.value) return
+  recognizingId.value = item.id
+  analysis.value = ''
+  try {
+    const res = await recognizeReport(item.id)
+    Object.assign(item, res.data || {})
+    ocrItem.value = item
+    ocrVisible.value = true
+    if (item.ocrText) ElMessage.success('识别完成')
+    else ElMessage.warning('识别完成，但未识别到文字')
+  } catch (e) {
+    ElMessage.error(e.message || '识别失败')
+  } finally {
+    recognizingId.value = null
+  }
+}
+
+const handleAnalyze = async () => {
+  if (!ocrItem.value.id || analyzing.value) return
+  analyzing.value = true
+  analysis.value = ''
+  try {
+    const res = await analyzeReport(ocrItem.value.id)
+    analysis.value = (res.data && res.data.answer) || ''
+    if (!analysis.value) ElMessage.warning('AI 未返回解读内容')
+    else {
+      ElMessage.success('解读完成，已保存到下方历史记录')
+      loadAnalyses()
+    }
+  } catch (e) {
+    ElMessage.error(e.message || 'AI 解读失败')
+  } finally {
+    analyzing.value = false
+  }
+}
+
+const loadAnalyses = async () => {
+  analysisLoading.value = true
+  try {
+    const res = await analysisHistory()
+    analyses.value = res.data || []
+  } catch (e) {
+    ElMessage.error(e.message || '解读历史加载失败')
+  } finally {
+    analysisLoading.value = false
+  }
+}
+
+const openAnalysis = (item) => {
+  analysisItem.value = item
+  analysisVisible.value = true
+}
+
+const copyAnalysis = async () => {
+  try {
+    await navigator.clipboard.writeText(analysisItem.value.content || '')
+    ElMessage.success('已复制到剪贴板')
+  } catch (e) {
+    ElMessage.error('复制失败，请手动选择文本')
+  }
+}
+
+const removeAnalysis = async (item) => {
+  try {
+    await ElMessageBox.confirm('确定删除这条解读记录吗？', '删除解读', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消'
+    })
+  } catch (e) {
+    return
+  }
+  try {
+    const res = await deleteReportAnalysis(item.id)
+    ElMessage.success(res.msg || '已删除')
+    await loadAnalyses()
+  } catch (e) {
+    ElMessage.error(e.message || '删除失败')
+  }
+}
+
+const summary = (text) => {
+  const flat = (text || '').replace(/\s+/g, ' ').trim()
+  return flat.length > 90 ? `${flat.slice(0, 90)}…` : flat
+}
+
+const copyOcrText = async () => {
+  try {
+    await navigator.clipboard.writeText(ocrItem.value.ocrText || '')
+    ElMessage.success('已复制到剪贴板')
+  } catch (e) {
+    ElMessage.error('复制失败，请手动选择文本')
   }
 }
 
@@ -203,25 +394,41 @@ const formatSize = (size) => {
 
 const formatTime = (time) => (time ? String(time).replace('T', ' ').slice(0, 16) : '-')
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadAnalyses()
+})
 </script>
 
 <style scoped>
 .report-page {
-  max-width: 960px;
+  max-width: 1060px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
 
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 2px 0 6px; }
+.eyebrow { color: var(--brand); font-size: 11px; font-weight: 600; letter-spacing: .1em; }
+.page-head h1 { margin-top: 7px; color: var(--ink); font-size: 29px; letter-spacing: -.035em; }
+.page-head p { margin-top: 6px; color: var(--muted); font-size: 13px; }
+
 .panel {
-  padding: 22px 24px 24px;
-  border-radius: 20px;
-  border: 1px solid rgba(20, 53, 42, 0.06);
+  padding: 24px 26px 26px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
   background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
 }
+
+.report-workspace { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); align-items: stretch; gap: 18px; }
+.report-workspace .panel { min-width: 0; }
+.report-workspace .upload-panel { background: #f1f6ef; border-color: #dce8da; }
+.report-workspace .upload-body { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.report-workspace .uploader :deep(.el-upload-dragger) { min-height: 210px; display: grid; place-items: center; background: #fff; }
+.report-workspace .upload-meta .el-button { width: 100%; min-height: 42px; }
+.report-workspace .upload-meta .hint { text-align: left; }
 
 .panel-head {
   display: flex;
@@ -232,8 +439,8 @@ onMounted(load)
 }
 
 .panel-head h3 {
-  font-size: 16px;
-  letter-spacing: -0.01em;
+  font-size: 18px;
+  letter-spacing: -0.025em;
 }
 
 .panel-head p {
@@ -247,8 +454,9 @@ onMounted(load)
   align-items: baseline;
   gap: 6px;
   padding: 8px 14px;
-  border-radius: 14px;
-  background: #f3f8ee;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
   color: var(--brand-2);
 }
 
@@ -276,15 +484,15 @@ onMounted(load)
 .uploader :deep(.el-upload-dragger) {
   width: 100%;
   padding: 26px 20px;
-  border: 1.5px dashed #d3e0d4;
-  border-radius: 16px;
-  background: #f8fbf5;
+  border: 1.5px dashed #cad8cd;
+  border-radius: 9px;
+  background: #fbfcfa;
   transition: border-color 0.2s ease, background 0.2s ease;
 }
 
 .uploader :deep(.el-upload-dragger:hover) {
   border-color: var(--brand-3);
-  background: #f3f9ee;
+  background: #f5f8f5;
 }
 
 .upload-inner {
@@ -296,15 +504,15 @@ onMounted(load)
 }
 
 .upload-icon {
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
   margin-bottom: 2px;
   display: grid;
   place-items: center;
-  border-radius: 14px;
-  background: var(--lime);
+  border-radius: 9px;
+  background: var(--mint);
   color: var(--brand);
-  box-shadow: 0 8px 18px rgba(200, 241, 105, 0.32);
+  box-shadow: none;
 }
 
 .upload-inner strong {
@@ -343,9 +551,9 @@ onMounted(load)
   height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--line);
-  background: #fafcf9;
+  background: #fff;
   color: var(--ink-soft);
   cursor: pointer;
   transition: color 0.18s ease, border-color 0.18s ease;
@@ -358,8 +566,8 @@ onMounted(load)
 
 .report-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
   min-height: 40px;
 }
 
@@ -367,18 +575,18 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 13px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: #fcfdfb;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+  padding: 16px 4px;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  transition: background 0.18s ease;
 }
 
 .report-card:hover {
-  border-color: #cfe0d2;
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
+  background: #fbfcfa;
 }
+.report-card:last-child { border-bottom: 0; }
 
 .file-badge {
   flex-shrink: 0;
@@ -432,8 +640,17 @@ onMounted(load)
 .file-meta em {
   font-style: normal;
   padding: 1px 7px;
-  border-radius: 999px;
-  background: #f1f4f0;
+  border-radius: 5px;
+  background: #f3f6f2;
+}
+
+.file-meta em.ocr-state {
+  color: #8a9a8f;
+}
+
+.file-meta em.ocr-state.done {
+  color: var(--brand);
+  background: var(--mint);
 }
 
 .file-actions {
@@ -446,18 +663,24 @@ onMounted(load)
   height: 30px;
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   background: #ffffff;
   color: var(--ink-soft);
   cursor: pointer;
   transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
 }
+.file-actions button:first-child { width: auto; gap: 5px; padding: 0 10px; color: var(--brand); font-family: inherit; font-size: 11.5px; font-weight: 600; }
 
 .file-actions button:hover {
   color: var(--brand-2);
   border-color: var(--brand-3);
   background: #f6faf3;
+}
+
+.file-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .file-actions button.danger:hover {
@@ -479,6 +702,135 @@ onMounted(load)
   border: none;
 }
 
+.analysis-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 80px;
+}
+
+.analysis-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.analysis-main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.analysis-main strong {
+  display: block;
+  font-size: 13.5px;
+  color: #22342b;
+}
+
+.analysis-main p {
+  margin: 5px 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.analysis-main span {
+  font-size: 10.5px;
+  color: #a2b2a6;
+}
+
+.analysis-actions {
+  flex-shrink: 0;
+  display: flex;
+  gap: 6px;
+}
+
+.analysis-actions button {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.analysis-actions button:hover {
+  color: var(--brand-2);
+  border-color: var(--brand-3);
+  background: #f6faf3;
+}
+
+.analysis-actions button.danger:hover {
+  color: #c0392b;
+  border-color: #e6b3ae;
+  background: #fdf3f2;
+}
+
+.history-text {
+  max-height: 60vh;
+}
+
+.ocr-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ocr-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ocr-text {
+  margin: 0;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f8faf7;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #2c4236;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ocr-ai {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ai-analysis {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.ai-analysis h4 {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.analysis-text {
+  max-height: 42vh;
+  background: #f8faf7;
+  border-color: var(--line);
+}
+
 .image-box {
   display: grid;
   place-items: center;
@@ -490,6 +842,11 @@ onMounted(load)
   max-width: 100%;
   max-height: 100%;
   border-radius: 8px;
+}
+
+@media (max-width: 940px) {
+  .report-workspace { grid-template-columns: minmax(0, 1fr); }
+  .report-workspace .uploader :deep(.el-upload-dragger) { min-height: 150px; }
 }
 
 @media (max-width: 720px) {
@@ -508,7 +865,12 @@ onMounted(load)
   .report-card {
     gap: 10px;
     padding: 12px;
+    flex-wrap: wrap;
   }
+
+  .page-head h1 { font-size: 24px; }
+  .file-main { flex-basis: calc(100% - 60px); }
+  .file-actions { width: 100%; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); justify-content: flex-end; }
 
   .file-main strong {
     font-size: 13px;

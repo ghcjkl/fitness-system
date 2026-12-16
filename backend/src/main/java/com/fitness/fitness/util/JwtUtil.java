@@ -45,14 +45,4 @@ public class JwtUtil {
                 .getBody();
         return Long.parseLong(claims.getSubject());
     }
-
-    // 校验token是否过期/非法
-    public boolean verifyToken(String token) {
-        try {
-            getUserId(token);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
 }

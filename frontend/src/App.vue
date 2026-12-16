@@ -4,31 +4,31 @@
 
 <style>
 :root {
-  --app-bg: #f4f8f0;
-  --surface: #fcfdf9;
-  --paper: #fbfdf8;
-  --ink: #182a20;
-  --ink-soft: #40564a;
-  --muted: #74897b;
-  --line: #e0eada;
-  --mint: #e9f4e4;
-  --mint-deep: #d9e9d1;
-  --sage: #6f9a7d;
-  --brand: #14352a;
-  --brand-2: #1f5c45;
-  --brand-3: #3a7d5c;
-  --lime: #c8f169;
-  --orange: #d98a3d;
-  --shadow-sm: 0 6px 18px rgba(20, 53, 42, 0.05);
-  --shadow: 0 12px 32px rgba(20, 53, 42, 0.08);
+  --app-bg: #f7f8f5;
+  --surface: #ffffff;
+  --paper: #ffffff;
+  --ink: #1e2b26;
+  --ink-soft: #53635b;
+  --muted: #829089;
+  --line: #e8ebe6;
+  --mint: #eaf1ec;
+  --mint-deep: #dce8df;
+  --sage: #748f7d;
+  --brand: #1c5546;
+  --brand-2: #1c5546;
+  --brand-3: #487965;
+  --lime: #d4a56f;
+  --orange: #d4a56f;
+  --shadow-sm: 0 2px 10px rgba(30, 43, 38, 0.025);
+  --shadow: 0 8px 22px rgba(30, 43, 38, 0.055);
 
-  --el-color-primary: #1f5c45;
+  --el-color-primary: #1c5546;
   --el-color-primary-light-3: #4e8269;
   --el-color-primary-light-5: #7fa792;
   --el-color-primary-light-7: #afcbbd;
   --el-color-primary-light-8: #c7dbd0;
   --el-color-primary-light-9: #e9f3ec;
-  --el-color-primary-dark-2: #14352a;
+  --el-color-primary-dark-2: #174638;
   --el-color-success: #4c8b58;
   --el-color-success-light-9: #edf6ec;
   --el-color-warning: #c2913d;
@@ -49,12 +49,12 @@
   --el-fill-color: #eef6e9;
   --el-fill-color-light: #f2f8ee;
   --el-fill-color-lighter: #f6faf3;
-  --el-fill-color-blank: #fcfdf9;
-  --el-bg-color: #fcfdf9;
-  --el-bg-color-page: #f4f8f0;
-  --el-bg-color-overlay: #fcfdf9;
+  --el-fill-color-blank: #ffffff;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #f7f8f5;
+  --el-bg-color-overlay: #ffffff;
   --el-mask-color: rgba(20, 53, 42, 0.32);
-  --el-border-radius-base: 10px;
+  --el-border-radius-base: 8px;
   --el-font-family: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei",
     "Helvetica Neue", Arial, sans-serif;
 }
@@ -112,22 +112,23 @@ a {
 
 .el-button {
   font-weight: 600;
+  border-radius: 8px;
 }
 
 .el-input__wrapper {
-  border-radius: 12px;
+  border-radius: 8px;
 }
 
 .el-dialog {
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 /* 统一的卡片与表单观感 */
 .el-card {
-  border: 1px solid rgba(31, 92, 69, 0.08);
-  border-radius: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
   background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
 }
 
 .el-card__header {
@@ -150,14 +151,14 @@ a {
 }
 
 .el-table {
-  --el-table-border-color: #edf4e8;
-  --el-table-header-bg-color: #f3f8ef;
-  --el-table-row-hover-bg-color: #f6fbf2;
-  border-radius: 12px;
+  --el-table-border-color: #edf0eb;
+  --el-table-header-bg-color: #f7f8f5;
+  --el-table-row-hover-bg-color: #f5f8f5;
+  border-radius: 8px;
 }
 
 .el-table th.el-table__cell {
-  background: #f3f8ef;
+  background: #f7f8f5;
   color: var(--ink-soft);
   font-size: 13px;
   font-weight: 600;
@@ -205,7 +206,7 @@ a {
 }
 
 .el-tag {
-  border-radius: 999px;
+  border-radius: 6px;
 }
 
 .el-pagination button,
@@ -242,6 +243,20 @@ a {
   .el-message-box {
     width: calc(100vw - 40px) !important;
     max-width: 420px;
+  }
+
+  /* 抽屉在窄屏不能超出视口（如知识库切块抽屉） */
+  .el-drawer {
+    max-width: calc(100vw - 40px);
+  }
+
+  .el-drawer__body {
+    padding: 16px;
+  }
+
+  .el-table th.el-table__cell,
+  .el-table td.el-table__cell {
+    padding: 6px 0;
   }
 
   .el-message {
