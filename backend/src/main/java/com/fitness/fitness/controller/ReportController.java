@@ -7,6 +7,12 @@ import com.fitness.fitness.service.ReportService;
 import com.fitness.fitness.vo.Result;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +71,25 @@ public class ReportController {
     public Result<MedicalReport> detail(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
         return Result.success(reportService.getDetail(id, userId));
+    }
+
+    /**
+     * 预览/下载报告文件：仅限本人，替代原先 /upload 静态直链
+     */
+    @GetMapping("/{id}/file")
+    public ResponseEntity<Resource> file(@PathVariable Long id, HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("loginUserId");
+        MedicalReport report = reportService.getDetail(id, userId);
+        Resource resource = reportService.download(id, userId);
+        MediaType mediaType = MediaTypeFactory.getMediaType(report.getFileName())
+                .orElse(MediaType.APPLICATION_OCTET_STREAM);
+        String disposition = ContentDisposition.inline()
+                .filename(report.getFileName(), StandardCharsets.UTF_8)
+                .build().toString();
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .body(resource);
     }
 
     /**

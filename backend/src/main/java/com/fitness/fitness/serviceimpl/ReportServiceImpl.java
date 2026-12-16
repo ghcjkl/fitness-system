@@ -16,6 +16,8 @@ import com.fitness.fitness.util.DifyClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -115,6 +117,17 @@ public class ReportServiceImpl implements ReportService {
             throw new BusinessException("报告不存在或无权查看");
         }
         return report;
+    }
+
+    @Override
+    public Resource download(Long id, Long userId) {
+        MedicalReport report = getDetail(id, userId);
+        String root = basePath.endsWith("/") || basePath.endsWith("\\") ? basePath : basePath + "/";
+        File file = new File(root + report.getFilePath());
+        if (!file.exists()) {
+            throw new BusinessException("报告文件不存在");
+        }
+        return new FileSystemResource(file);
     }
 
     @Override

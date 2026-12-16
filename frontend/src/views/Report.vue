@@ -135,6 +135,7 @@
       width="860px"
       class="preview-dialog"
       destroy-on-close
+      @closed="revokePreview"
     >
       <div v-if="previewItem.fileType === 'pdf'" class="preview-box">
         <iframe :src="previewUrl" title="PDF 预览" />
@@ -189,9 +190,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { uploadReport, reportList, deleteReport, recognizeReport, analyzeReport,
+import { uploadReport, reportList, reportFile, deleteReport, recognizeReport, analyzeReport,
   analysisHistory, deleteReportAnalysis } from '../api/report'
 import AppIcon from '../components/AppIcon.vue'
 
@@ -214,7 +215,15 @@ const analysisItem = ref({})
 
 const previewVisible = ref(false)
 const previewItem = ref({})
-const previewUrl = computed(() => (previewItem.value.filePath ? `/upload/${previewItem.value.filePath}` : ''))
+const previewUrl = ref('')
+
+// 报告文件需要带 token 请求，用 blob URL 预览/下载，关闭时释放
+const revokePreview = () => {
+  if (previewUrl.value) {
+    URL.revokeObjectURL(previewUrl.value)
+    previewUrl.value = ''
+  }
+}
 
 const load = async () => {
   loading.value = true
@@ -354,16 +363,30 @@ const copyOcrText = async () => {
   }
 }
 
-const openPreview = (item) => {
+const openPreview = async (item) => {
   previewItem.value = item
   previewVisible.value = true
+  revokePreview()
+  try {
+    const blob = await reportFile(item.id)
+    previewUrl.value = URL.createObjectURL(blob)
+  } catch (e) {
+    ElMessage.error(e.message || '报告加载失败')
+  }
 }
 
-const handleDownload = (item) => {
-  const a = document.createElement('a')
-  a.href = `/upload/${item.filePath}`
-  a.download = item.fileName || 'report'
-  a.click()
+const handleDownload = async (item) => {
+  try {
+    const blob = await reportFile(item.id)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = item.fileName || 'report'
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    ElMessage.error(e.message || '下载失败')
+  }
 }
 
 const handleDelete = async (item) => {
@@ -398,6 +421,8 @@ onMounted(() => {
   load()
   loadAnalyses()
 })
+onBeforeUnmount(revokePreview)
+
 </script>
 
 <style scoped>

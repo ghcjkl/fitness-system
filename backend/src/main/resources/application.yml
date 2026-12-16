@@ -10,18 +10,18 @@ spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://127.0.0.1:3306/fitness?serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=UTF-8&useSSL=false
-    username: root
-    password: 123456
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:123456}
   servlet:
     multipart:
       max-file-size: 50MB
       max-request-size: 100MB
   rabbitmq:
-    # RabbitMQ 部署在 Ubuntu 虚拟机的 Docker 中
-    host: 192.168.179.132
+    # RabbitMQ 部署在 Ubuntu 虚拟机的 Docker 中，账号密码可用环境变量覆盖
+    host: ${RABBITMQ_HOST:192.168.179.132}
     port: 5672
-    username: fitness
-    password: fitness123
+    username: ${RABBITMQ_USERNAME:fitness}
+    password: ${RABBITMQ_PASSWORD:fitness123}
     virtual-host: /
     # MQ 不可用时快速失败，走同步降级
     connection-timeout: 3000
@@ -51,9 +51,9 @@ ai:
   server:
     url: http://127.0.0.1:8000
 
-# JWT
+# JWT 签名密钥：部署时务必用环境变量覆盖，默认值仅用于本地开发
 jwt:
-  secret: Fitness2026SecretKeyLongStringForGraduationProject
+  secret: ${JWT_SECRET:FitnessDevOnly_JwtSecret_9c41b7e2d85f4a63b0c9e1f7}
   expire: 86400000
 
 # 文件上传根目录，服务器可用环境变量 FITNESS_UPLOAD_DIR 覆盖
@@ -62,8 +62,8 @@ fitness:
   ai:
     # local=走现有 Python RAG；dify=走 Dify Chatflow（失败自动回退 local）
     provider: dify
-    # 本地 Python 检索接口令牌，需与启动时的 RAG_API_TOKEN 一致；为空则不校验
-    rag-token: fitness-rag-2026-8f3c1d
+    # 本地 Python 检索接口令牌，需与 Python 端 RAG_API_TOKEN 一致；为空则不校验
+    rag-token: ${RAG_API_TOKEN:fitness-rag-dev-4b7e2c9a1d6f}
     dify:
       # Dify 服务地址，末尾带 /v1；本地演示时改成虚拟机的局域网 IP
       base-url: http://192.168.179.132/v1

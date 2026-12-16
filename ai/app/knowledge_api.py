@@ -5,13 +5,18 @@ import logging
 import os
 from typing import Any, Dict
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
 from . import db, ingest, vector_store
+from .auth import check_rag_token
 
 logger = logging.getLogger("fitness_ai.knowledge")
 
-router = APIRouter(prefix="/knowledge", tags=["knowledge"])
+# 知识库属于管理操作，整个路由统一要求令牌
+router = APIRouter(prefix="/knowledge", tags=["knowledge"],
+                   dependencies=[Depends(check_rag_token)])
+
+MAX_FILE_BYTES = 20 * 1024 * 1024
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STORE_DIR = os.getenv("KB_FILE_DIR") or os.path.join(BASE_DIR, "data", "knowledge")
@@ -27,6 +32,8 @@ async def upload(file: UploadFile = File(...), title: str = Form("")):
     _require_db()
     filename = file.filename or "未命名.txt"
     data = await file.read()
+    if len(data) > MAX_FILE_BYTES:
+        raise HTTPException(status_code=413, detail="知识文档不能超过 20MB")
     try:
         ftype = ingest.file_type(filename)
         doc_title, chunks = ingest.parse(filename, data)

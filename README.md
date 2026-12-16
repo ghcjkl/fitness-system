@@ -172,11 +172,11 @@ npm run dev
 
 | 配置项 | 位置 | 说明 |
 |---|---|---|
-| 数据库连接 | `backend/src/main/resources/application.yml` | 本地开发默认 `root/123456`，部署时请修改 |
-| JWT 密钥与有效期 | `backend/src/main/resources/application.yml` | `jwt.secret` / `jwt.expire` |
+| 数据库连接 | `backend/src/main/resources/application.yml` | 本地开发默认 `root/123456`，可用 `DB_USERNAME` / `DB_PASSWORD` 环境变量覆盖 |
+| JWT 密钥与有效期 | `backend/src/main/resources/application.yml` | `jwt.secret` 支持 `JWT_SECRET` 环境变量，**部署时必须覆盖默认值** |
 | AI 服务地址 | `backend/src/main/resources/application.yml` | `ai.server.url`，默认 `http://127.0.0.1:8000` |
 | Dify API Key | 环境变量 `DIFY_API_KEY` | 留空则只用本地 RAG |
-| RabbitMQ | `backend/src/main/resources/application.yml` | 未启动时异步问答降级为同步执行 |
+| RabbitMQ | `backend/src/main/resources/application.yml` | 可用 `RABBITMQ_HOST` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` 覆盖；未启动时异步问答降级为同步执行 |
 | 上传目录 | `fitness.upload-dir` | 默认 `D:/fitness_upload/`，可用环境变量覆盖 |
 | LLM 密钥 | `ai/.env` | `LLM_API_KEY`，**不要提交到仓库** |
 | AI 数据库 | `ai/.env` | `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_DATABASE` |

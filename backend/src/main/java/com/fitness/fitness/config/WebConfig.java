@@ -3,6 +3,7 @@ package com.fitness.fitness.config;
 import com.fitness.fitness.interceptor.AdminInterceptor;
 import com.fitness.fitness.interceptor.AdminLogInterceptor;
 import com.fitness.fitness.interceptor.JwtInterceptor;
+import com.fitness.fitness.interceptor.ReportFileGuardInterceptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -18,12 +19,15 @@ public class WebConfig implements WebMvcConfigurer {
     private final JwtInterceptor jwtInterceptor;
     private final AdminInterceptor adminInterceptor;
     private final AdminLogInterceptor adminLogInterceptor;
+    private final ReportFileGuardInterceptor reportFileGuardInterceptor;
 
     public WebConfig(JwtInterceptor jwtInterceptor, AdminInterceptor adminInterceptor,
-                     AdminLogInterceptor adminLogInterceptor) {
+                     AdminLogInterceptor adminLogInterceptor,
+                     ReportFileGuardInterceptor reportFileGuardInterceptor) {
         this.jwtInterceptor = jwtInterceptor;
         this.adminInterceptor = adminInterceptor;
         this.adminLogInterceptor = adminLogInterceptor;
+        this.reportFileGuardInterceptor = reportFileGuardInterceptor;
     }
 
     @Override
@@ -33,9 +37,13 @@ public class WebConfig implements WebMvcConfigurer {
                 // 路径匹配不含 context-path，静态图片与登录注册无需登录
                 .excludePathPatterns("/user/login", "/user/register", "/upload/**");
         registry.addInterceptor(adminInterceptor)
-                .addPathPatterns("/admin/**");
+                // 知识库属于管理功能，接口层同样校验管理员，避免只靠前端隐藏入口
+                .addPathPatterns("/admin/**", "/ai/knowledge/**");
         registry.addInterceptor(adminLogInterceptor)
-                .addPathPatterns("/admin/**");
+                .addPathPatterns("/admin/**", "/ai/knowledge/**");
+        // 体检报告目录不走静态直链，避免未登录可下载
+        registry.addInterceptor(reportFileGuardInterceptor)
+                .addPathPatterns("/upload/report/**");
     }
 
     @Override

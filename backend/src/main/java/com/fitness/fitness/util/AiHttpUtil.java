@@ -55,13 +55,8 @@ public class AiHttpUtil {
     public Map<String, Object> retrieve(String question) {
         Map<String, Object> body = new HashMap<>();
         body.put("question", question);
-        return call(() -> {
-            WebClient.RequestBodySpec spec = aiWebClient.post().uri("/rag/retrieve");
-            if (ragToken != null && !ragToken.isBlank()) {
-                spec = spec.header("X-RAG-Token", ragToken);
-            }
-            return spec.bodyValue(body).retrieve().bodyToMono(Map.class);
-        });
+        return call(() -> withToken(aiWebClient.post().uri("/rag/retrieve").bodyValue(body))
+                .retrieve().bodyToMono(Map.class));
     }
 
     /**
@@ -71,37 +66,29 @@ public class AiHttpUtil {
      * @return AI返回JSON
      */
     public Map<String, Object> postAi(String uri, Object body) {
-        return call(() -> aiWebClient.post()
-                .uri(uri)
-                .bodyValue(body)
-                .retrieve()
-                .bodyToMono(Map.class));
+        return call(() -> withToken(aiWebClient.post().uri(uri).bodyValue(body))
+                .retrieve().bodyToMono(Map.class));
     }
 
     // 同步调用通用GET接口，支持 URI模板变量，变量值由框架统一转义
     public Map<String, Object> getAi(String uri, Object... uriVars) {
-        return call(() -> aiWebClient.get()
-                .uri(uri, uriVars)
-                .retrieve()
-                .bodyToMono(Map.class));
+        return call(() -> withToken(aiWebClient.get().uri(uri, uriVars))
+                .retrieve().bodyToMono(Map.class));
     }
 
     // 同步调用通用DELETE接口
     public Map<String, Object> deleteAi(String uri) {
-        return call(() -> aiWebClient.delete()
-                .uri(uri)
-                .retrieve()
-                .bodyToMono(Map.class));
+        return call(() -> withToken(aiWebClient.delete().uri(uri))
+                .retrieve().bodyToMono(Map.class));
     }
 
     // 同步调用表单上传接口
     public Map<String, Object> postMultipart(String uri, MultipartBodyBuilder builder) {
-        return call(() -> aiWebClient.post()
+        return call(() -> withToken(aiWebClient.post()
                 .uri(uri)
                 .contentType(MediaType.MULTIPART_FORM_DATA)
-                .body(BodyInserters.fromMultipartData(builder.build()))
-                .retrieve()
-                .bodyToMono(Map.class));
+                .body(BodyInserters.fromMultipartData(builder.build())))
+                .retrieve().bodyToMono(Map.class));
     }
 
     //调用本地OCR服务识别体检报告，返回包含text、lines 的结果
@@ -113,16 +100,18 @@ public class AiHttpUtil {
                 return filename == null || filename.isBlank() ? "report.png" : filename;
             }
         });
-        return call(() -> {
-            WebClient.RequestBodySpec spec = aiWebClient.post().uri("/ocr/recognize");
-            if (ragToken != null && !ragToken.isBlank()) {
-                spec = spec.header("X-RAG-Token", ragToken);
-            }
-            return spec.contentType(MediaType.MULTIPART_FORM_DATA)
-                    .body(BodyInserters.fromMultipartData(builder.build()))
-                    .retrieve()
-                    .bodyToMono(Map.class);
-        });
+        return call(() -> withToken(aiWebClient.post().uri("/ocr/recognize")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(BodyInserters.fromMultipartData(builder.build())))
+                .retrieve().bodyToMono(Map.class));
+    }
+
+    // 所有请求统一带上 RAG 令牌；未配置时保持兼容不发送
+    private WebClient.RequestHeadersSpec<?> withToken(WebClient.RequestHeadersSpec<?> spec) {
+        if (ragToken != null && !ragToken.isBlank()) {
+            return spec.header("X-RAG-Token", ragToken);
+        }
+        return spec;
     }
 
     // 阻塞同步执行，并把所有异常统一转为业务异常

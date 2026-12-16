@@ -6,7 +6,7 @@
 - POST /rag/chat          健康问答   body: {question, health}
 - POST /rag/plan/diet     饮食方案   body: {health, remark}
 - POST /rag/plan/sport    运动方案   body: {health, remark}
-返回统一包含 answer(string) 与 sources(list)，Java 侧直接读取这两个字段。
+返回统一包含 answer(string)、sources(list) 与方案结构 plan(dict)，Java 侧按需读取。
 """
 import json
 import os
@@ -21,11 +21,12 @@ from typing import Any, Dict, List, Optional
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from . import db, knowledge_api, llm, ocr, reranker, vector_store
+from .auth import check_rag_token
 from .rag import answer_question, build_diet_plan, build_sport_plan, retrieve_context
 
 
@@ -44,9 +45,16 @@ app = FastAPI(title="FitnessAI RAG Service", version="0.4.0", description="本�
 
 app.include_router(knowledge_api.router)
 
+
+def _cors_origins() -> List[str]:
+    """跨域白名单：默认只放行本地 Vite，部署时用 RAG_CORS_ORIGINS 覆盖。"""
+    raw = os.getenv("RAG_CORS_ORIGINS") or "http://localhost:5173,http://127.0.0.1:5173"
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -79,13 +87,8 @@ def _normalize_health(value: Any) -> Dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-RAG_API_TOKEN = os.getenv("RAG_API_TOKEN") or ""
-
-
-def check_rag_token(x_rag_token: Optional[str] = Header(default=None, alias="X-RAG-Token")) -> None:
-    """可选令牌：RAG_API_TOKEN 为空时不校验，便于本机联调。"""
-    if RAG_API_TOKEN and x_rag_token != RAG_API_TOKEN:
-        raise HTTPException(status_code=401, detail="RAG 接口令牌无效")
+# 上传大小上限：Java 侧已有 10MB 限制，这里防止绕过 Java 直连时打爆内存
+MAX_OCR_BYTES = 10 * 1024 * 1024
 
 
 def _knowledge_status() -> Dict[str, Any]:
@@ -112,7 +115,7 @@ def health() -> Dict[str, Any]:
 
 
 @app.post("/rag/chat")
-def rag_chat(req: ChatRequest) -> Dict[str, Any]:
+def rag_chat(req: ChatRequest, _: None = Depends(check_rag_token)) -> Dict[str, Any]:
     return answer_question(req.question, req.health or {}, req.history)
 
 
@@ -135,12 +138,12 @@ def rag_retrieve_query(question: str, _: None = Depends(check_rag_token)) -> Dic
 
 
 @app.post("/rag/plan/diet")
-def rag_plan_diet(req: PlanRequest) -> Dict[str, Any]:
+def rag_plan_diet(req: PlanRequest, _: None = Depends(check_rag_token)) -> Dict[str, Any]:
     return build_diet_plan(req.health or {}, req.remark or "")
 
 
 @app.post("/rag/plan/sport")
-def rag_plan_sport(req: PlanRequest) -> Dict[str, Any]:
+def rag_plan_sport(req: PlanRequest, _: None = Depends(check_rag_token)) -> Dict[str, Any]:
     return build_sport_plan(req.health or {}, req.remark or "")
 
 
@@ -149,6 +152,8 @@ async def ocr_recognize(file: UploadFile = File(...),
                         _: None = Depends(check_rag_token)) -> Dict[str, Any]:
     """体检报告图片识别，供 Java 端 ReportServiceImpl 调用。"""
     raw = await file.read()
+    if len(raw) > MAX_OCR_BYTES:
+        raise HTTPException(status_code=413, detail="图片不能超过 10MB")
     try:
         return ocr.recognize(raw, file.filename or "report.png")
     except ValueError as exc:

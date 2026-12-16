@@ -2,6 +2,7 @@ package com.fitness.fitness.service;
 
 import com.fitness.fitness.entity.MedicalReport;
 import com.fitness.fitness.entity.ReportAnalysis;
+import org.springframework.core.io.Resource;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -19,6 +20,9 @@ public interface ReportService {
 
     // 查询报告详情，仅限本人
     MedicalReport getDetail(Long id, Long userId);
+
+    // 读取报告文件，仅限本人；文件不通过静态目录直链暴露
+    Resource download(Long id, Long userId);
 
     // 对已归档报告执行 OCR 识别并保存文本
     MedicalReport recognize(Long id, Long userId);

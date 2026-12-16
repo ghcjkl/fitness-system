@@ -12,6 +12,8 @@ export const uploadReport = (file, reportDate) => {
 }
 
 export const reportList = () => request.get('/report/list')
+// 报告文件走鉴权接口，不再直接访问 /upload 静态目录
+export const reportFile = (id) => request.get(`/report/${id}/file`, { responseType: 'blob' })
 export const deleteReport = (id) => request.delete(`/report/${id}`)
 export const recognizeReport = (id) => request.post(`/report/${id}/ocr`, null, { timeout: 120000 })
 export const analyzeReport = (id) => request.post(`/report/${id}/analyze`, null, { timeout: 120000 })
