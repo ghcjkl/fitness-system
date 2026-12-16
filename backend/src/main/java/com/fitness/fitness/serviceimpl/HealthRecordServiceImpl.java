@@ -10,6 +10,7 @@ import com.fitness.fitness.service.HealthRecordService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -21,6 +22,7 @@ public class HealthRecordServiceImpl implements HealthRecordService {
     private HealthHistoryMapper healthHistoryMapper;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void saveRecord(HealthRecordDTO dto, Long userId) {
         HealthRecord record = healthRecordMapper.selectByUserId(userId);
         if (record == null) {

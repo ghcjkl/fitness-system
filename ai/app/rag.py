@@ -739,6 +739,69 @@ def _template_diet(health: Dict[str, Any], remark: str, targets: Dict[str, Any])
 # ---------------------------------------------------------------- 结构化输出
 
 
+def _plan_view(answer: str) -> Dict[str, Any]:
+    """把方案文本拆成前端可直接渲染的区块，前端不再维护第二套格式正则。"""
+    view: Dict[str, Any] = {"title": "", "profile": "", "macros": [], "parts": []}
+    parts = view["parts"]
+    current: Optional[Dict[str, Any]] = None
+    for index, raw in enumerate(answer.split("\n")):
+        text = raw.strip()
+        if not text:
+            continue
+        if index == 0:
+            view["title"] = text
+            continue
+        if not view["profile"] and text.startswith("你的健康档案"):
+            view["profile"] = text
+            continue
+        if text.startswith("每日目标："):
+            for seg in text.replace("每日目标：", "").split("｜"):
+                seg = seg.strip()
+                kcal = re.search(r"([\d,]+)\s*kcal", seg)
+                if kcal:
+                    view["macros"].append({"label": "热量", "value": kcal.group(1) + " kcal"})
+                    continue
+                macro = re.match(r"^(蛋白质|脂肪|碳水)\s*(\d+)\s*g$", seg)
+                if macro:
+                    view["macros"].append({"label": macro.group(1), "value": macro.group(2) + " g"})
+            continue
+        meal = MEAL_LINE_RE.match(text)
+        if meal:
+            current = {
+                "type": "meal",
+                "label": meal.group(1),
+                "meta": "约 %s%% · %s kcal" % (meal.group(2), meal.group(3)),
+                "items": [],
+            }
+            parts.append(current)
+            tail = meal.group(4).strip().lstrip("-").strip()
+            if tail:
+                current["items"].append(tail)
+            continue
+        day = DAY_TEXT_RE.match(text)
+        if day:
+            parts.append({"type": "day", "day": day.group(1), "text": day.group(2).strip()})
+            current = None
+            continue
+        if text in ("执行要点：", "针对你的忌口/健康状况：", "需要特别注意：") or text.startswith("每周安排"):
+            current = {"type": "section", "title": text, "items": []}
+            parts.append(current)
+            continue
+        if text.startswith("- "):
+            item = text[2:]
+            if current is not None and current["type"] in ("meal", "section"):
+                current["items"].append(item)
+            else:
+                current = {"type": "section", "title": "", "items": [item]}
+                parts.append(current)
+            continue
+        if current is not None and current["type"] == "meal":
+            current["items"].append(text)
+            continue
+        parts.append({"type": "text", "text": text})
+    return view
+
+
 def _plan_targets(targets: Dict[str, Any], text: str) -> Dict[str, int]:
     """目标值优先取方案文本（已校验与计算值偏差不大），缺失时用计算结果。"""
     return _parse_target_line(text) or {
@@ -805,6 +868,7 @@ def _diet_plan_struct(answer: str, targets: Dict[str, Any]) -> Dict[str, Any]:
         "goal": targets["goal"],
         "targets": _plan_targets(targets, answer),
         "meals": _plan_meals(answer),
+        "display": _plan_view(answer),
     }
 
 
@@ -814,6 +878,7 @@ def _sport_plan_struct(answer: str, targets: Dict[str, Any]) -> Dict[str, Any]:
         "goal": targets["goal"],
         "targets": _plan_targets(targets, answer),
         "days": _plan_days(answer),
+        "display": _plan_view(answer),
     }
 
 

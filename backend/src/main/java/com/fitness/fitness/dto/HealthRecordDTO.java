@@ -5,6 +5,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 @Data
@@ -34,17 +35,22 @@ public class HealthRecordDTO {
     private Integer gender;
 
     // 基础疾病：高血压/糖尿病等
+    @Size(max = 255, message = "基础疾病不能超过 255 字")
     private String disease;
 
     // 运动目标：减脂/增肌/塑形
+    @Size(max = 255, message = "运动目标不能超过 255 字")
     private String target;
 
     // 饮食禁忌
+    @Size(max = 255, message = "饮食禁忌不能超过 255 字")
     private String dietAvoid;
 
     // 过敏食材
+    @Size(max = 255, message = "过敏食材不能超过 255 字")
     private String allergy;
 
     // 运动旧伤
+    @Size(max = 255, message = "运动旧伤不能超过 255 字")
     private String oldInjury;
 }

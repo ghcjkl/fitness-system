@@ -26,7 +26,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -196,18 +195,6 @@ public class FriendServiceImpl implements FriendService {
         Map<Long, User> userMap = userMapper.selectBatchIds(friendIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
 
-        // 一次取出双方最近的消息，按好友分组取最新一条
-        List<FriendMessage> recent = messageMapper.selectList(Wrappers.<FriendMessage>lambdaQuery()
-                .and(w -> w.and(a -> a.eq(FriendMessage::getFromUserId, userId).in(FriendMessage::getToUserId, friendIds))
-                        .or(b -> b.eq(FriendMessage::getToUserId, userId).in(FriendMessage::getFromUserId, friendIds)))
-                .orderByDesc(FriendMessage::getId)
-                .last("LIMIT 1000"));
-        Map<Long, FriendMessage> lastMsgMap = new HashMap<>();
-        for (FriendMessage msg : recent) {
-            Long other = msg.getFromUserId().equals(userId) ? msg.getToUserId() : msg.getFromUserId();
-            lastMsgMap.putIfAbsent(other, msg);
-        }
-
         // 每个好友发给我的未读数
         Map<Long, Long> unreadMap = messageMapper.selectList(Wrappers.<FriendMessage>lambdaQuery()
                         .eq(FriendMessage::getToUserId, userId)
@@ -227,7 +214,14 @@ public class FriendServiceImpl implements FriendService {
             vo.setUsername(user.getUsername());
             vo.setNickname(displayName(user));
             vo.setAvatar(user.getAvatar());
-            FriendMessage last = lastMsgMap.get(user.getId());
+            // 每个好友单独取最新一条：好友数量有限，避免固定 LIMIT 猜测导致漏消息
+            FriendMessage last = messageMapper.selectOne(Wrappers.<FriendMessage>lambdaQuery()
+                    .and(w -> w.and(a -> a.eq(FriendMessage::getFromUserId, userId)
+                                    .eq(FriendMessage::getToUserId, user.getId()))
+                            .or(b -> b.eq(FriendMessage::getFromUserId, user.getId())
+                                    .eq(FriendMessage::getToUserId, userId)))
+                    .orderByDesc(FriendMessage::getId)
+                    .last("LIMIT 1"));
             vo.setLastMessage(last == null ? null : messagePreview(last));
             vo.setLastTime(last == null ? null : last.getCreateTime());
             vo.setUnreadCount(unreadMap.getOrDefault(user.getId(), 0L).intValue());

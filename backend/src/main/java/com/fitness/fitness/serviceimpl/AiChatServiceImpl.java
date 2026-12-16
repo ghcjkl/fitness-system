@@ -204,17 +204,16 @@ public class AiChatServiceImpl implements AiChatService {
 
     @Override
     public Page<Map<String, Object>> getHistory(Long pageNum, Long pageSize, Long userId) {
-        List<AiChat> chats = aiChatMapper.selectList(Wrappers.<AiChat>lambdaQuery()
+        // 只取会话归组需要的字段，回答正文按当前页再查，避免把该用户全部问答读进内存
+        List<AiChat> briefs = aiChatMapper.selectList(Wrappers.<AiChat>lambdaQuery()
+                .select(AiChat::getId, AiChat::getQuestion, AiChat::getDifyConversationId, AiChat::getCreateTime)
                 .eq(AiChat::getUserId, userId)
                 .orderByAsc(AiChat::getId));
 
         // 按会话归组：同一Dify会话的问答合并为一段对话；无会话ID的单轮记录单独成组
         Map<String, List<AiChat>> grouped = new LinkedHashMap<>();
-        for (AiChat chat : chats) {
-            String key = (chat.getDifyConversationId() == null || chat.getDifyConversationId().isBlank())
-                    ? "solo-" + chat.getId()
-                    : chat.getDifyConversationId();
-            grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(chat);
+        for (AiChat chat : briefs) {
+            grouped.computeIfAbsent(sessionKey(chat), k -> new ArrayList<>()).add(chat);
         }
 
         List<Map<String, Object>> sessions = new ArrayList<>();
@@ -228,7 +227,7 @@ public class AiChatServiceImpl implements AiChatService {
             session.put("rounds", list.size());
             session.put("createTime", first.getCreateTime());
             session.put("updateTime", last.getCreateTime());
-            session.put("messages", list);
+            session.put("messages", new ArrayList<AiChat>());
             sessions.add(session);
         }
         // 最近活跃的会话排前面
@@ -243,10 +242,54 @@ public class AiChatServiceImpl implements AiChatService {
         int to = (int) Math.min(offset + safeSize, sessions.size());
         List<Map<String, Object>> records = from >= to
                 ? Collections.emptyList() : sessions.subList(from, to);
+        // 只加载当前页会话的完整问答
+        fillMessages(records, userId);
 
         Page<Map<String, Object>> page = new Page<>(safePage, safeSize, sessions.size());
         page.setRecords(records);
         return page;
+    }
+
+    // 会话标识：有 Dify 会话 ID 就用它，没有的单轮记录用 solo-记录ID
+    private String sessionKey(AiChat chat) {
+        String conversationId = chat.getDifyConversationId();
+        return conversationId == null || conversationId.isBlank() ? "solo-" + chat.getId() : conversationId;
+    }
+
+    // 按当前页的会话批量取完整问答，再按会话挂回对应记录
+    private void fillMessages(List<Map<String, Object>> records, Long userId) {
+        if (records.isEmpty()) {
+            return;
+        }
+        List<String> conversationIds = new ArrayList<>();
+        List<Long> soloIds = new ArrayList<>();
+        for (Map<String, Object> record : records) {
+            String sessionId = record.get("sessionId").toString();
+            if (sessionId.startsWith("solo-")) {
+                soloIds.add(Long.parseLong(sessionId.substring(5)));
+            } else {
+                conversationIds.add(sessionId);
+            }
+        }
+        var query = Wrappers.<AiChat>lambdaQuery().eq(AiChat::getUserId, userId);
+        if (conversationIds.isEmpty()) {
+            query.in(AiChat::getId, soloIds);
+        } else if (soloIds.isEmpty()) {
+            query.in(AiChat::getDifyConversationId, conversationIds);
+        } else {
+            query.and(w -> w.in(AiChat::getDifyConversationId, conversationIds)
+                    .or().in(AiChat::getId, soloIds));
+        }
+        query.orderByAsc(AiChat::getId);
+
+        Map<String, List<AiChat>> messages = new HashMap<>();
+        for (AiChat chat : aiChatMapper.selectList(query)) {
+            messages.computeIfAbsent(sessionKey(chat), k -> new ArrayList<>()).add(chat);
+        }
+        for (Map<String, Object> record : records) {
+            String sessionId = record.get("sessionId").toString();
+            record.put("messages", messages.getOrDefault(sessionId, Collections.emptyList()));
+        }
     }
 
     @Override

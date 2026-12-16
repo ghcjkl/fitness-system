@@ -260,6 +260,7 @@ const generate = async () => {
       plan.value = {
         id: res.data.planId,
         content: res.data.answer,
+        plan: res.data.plan || null,
         createTime: res.data.createTime || formatTime(new Date().toISOString())
       }
       adopted.value = false
@@ -277,6 +278,7 @@ const generate = async () => {
 }
 
 /** 把后端返回的多行文本切成结构化区块，便于排版而不是直接贴一段文字 */
+/** 旧方案（没有结构化 display）的兜底解析；新方案的区块由后端 plan.display 直接给出 */
 const parsePlan = (raw) => {
   const result = { title: '', profile: '', macros: [], parts: [] }
   if (!raw) return result
@@ -364,7 +366,26 @@ const parsePlan = (raw) => {
   return result
 }
 
-const parsed = computed(() => parsePlan(plan.value && plan.value.content))
+// 新方案优先用后端返回的结构化方案（plan 或数据库里的 planJson），前端不再重复解析格式
+const planStruct = computed(() => {
+  const p = plan.value
+  if (!p) return null
+  if (p.plan) return p.plan
+  if (p.planJson) {
+    try {
+      return JSON.parse(p.planJson)
+    } catch (e) {
+      return null
+    }
+  }
+  return null
+})
+
+const parsed = computed(() => {
+  const struct = planStruct.value
+  if (struct && struct.display) return struct.display
+  return parsePlan(plan.value && plan.value.content)
+})
 
 const scrollChat = () =>
   nextTick(() => {

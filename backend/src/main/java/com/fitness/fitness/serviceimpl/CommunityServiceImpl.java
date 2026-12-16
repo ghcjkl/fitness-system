@@ -65,9 +65,13 @@ public class CommunityServiceImpl implements CommunityService {
                 }
             }
         }
+        // 纯图片动态允许，但内容和图片都为空时不入库
+        if (!StringUtils.hasText(content) && urls.isEmpty()) {
+            throw new BusinessException("请输入动态内容或上传图片");
+        }
         Community community = new Community();
         community.setUserId(userId);
-        community.setContent(content);
+        community.setContent(StringUtils.hasText(content) ? content.trim() : null);
         community.setImgUrl(urls.isEmpty() ? null : String.join(",", urls));
         community.setLikeCount(0);
         community.setCreateTime(LocalDateTime.now());
