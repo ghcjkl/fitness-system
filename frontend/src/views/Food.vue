@@ -89,7 +89,9 @@ const load = async () => {
     })
     list.value = res.data.records || []
     total.value = Number(res.data.total || 0)
-  } catch (e) { /* 已由请求拦截器提示 */ }
+  } catch (e) {
+    ElMessage.error(e.message || '食物列表加载失败')
+  }
 }
 
 const handleSearch = () => {

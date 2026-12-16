@@ -7,9 +7,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/**
- * AI 异步问答任务：提交后由 RabbitMQ 消费者执行，前端轮询结果
- */
+// AI 异步问答任务：提交后由 RabbitMQ 消费者执行，前端轮询结果
 @Data
 @TableName("ai_task")
 public class AiTask {

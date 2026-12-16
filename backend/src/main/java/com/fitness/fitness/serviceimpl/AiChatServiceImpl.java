@@ -45,36 +45,41 @@ public class AiChatServiceImpl implements AiChatService {
         HealthRecord record = healthRecordService.getByUserId(userId);
 
         // Dify 工作流：多轮澄清 + 前置检索 + 生成；未配置或调用失败时回退本地 RAG
+        boolean retrievalFailed = false;
         if ("dify".equalsIgnoreCase(aiProvider) && difyClient.isConfigured()) {
+            // Dify 不直接调 HTTP 检索，改由 Java 先取上下文再作为 inputs 传入
+            String context = null;
             try {
-                // Dify 不直接调 HTTP 检索，改由 Java 先取上下文再作为 inputs 传入
-                String context = "";
-                try {
-                    Map<String, Object> retrieved = aiHttpUtil.retrieve(dto.getQuestion());
-                    if (retrieved != null && retrieved.get("context") != null) {
-                        context = retrieved.get("context").toString();
-                    }
-                } catch (Exception e) {
-                    log.warn("Dify 前置检索失败，使用空上下文: {}", e.getMessage());
-                }
-                Map<String, Object> difyResult = difyClient.chat(dto.getQuestion(), record, context,
-                        resolveConversationId(dto.getConversationId(), dto.getNewSession(), userId), userId);
-                Object answerObj = difyResult == null ? null : difyResult.get("answer");
-                if (answerObj != null && !answerObj.toString().isBlank()) {
-                    String answer = answerObj.toString();
-                    String conversationId = difyResult.get("conversation_id") == null
-                            ? "" : difyResult.get("conversation_id").toString();
-                    saveChat(userId, dto.getQuestion(), answer, null, conversationId);
-                    Map<String, Object> result = new HashMap<>();
-                    result.put("answer", answer);
-                    result.put("sources", Collections.emptyList());
-                    result.put("engine", "dify-chatflow");
-                    result.put("conversationId", conversationId);
-                    return result;
-                }
-                log.warn("Dify 返回空 answer，回退本地 RAG");
+                Map<String, Object> retrieved = aiHttpUtil.retrieve(dto.getQuestion());
+                context = retrieved == null || retrieved.get("context") == null
+                        ? "" : retrieved.get("context").toString();
             } catch (Exception e) {
-                log.warn("Dify 调用失败，回退本地 RAG: {}", e.getMessage());
+                // 检索失败时不拿空上下文去问 Dify，直接转本地 RAG，避免生成无依据回答
+                log.warn("Dify 前置检索失败，转本地 RAG: {}", e.getMessage());
+                retrievalFailed = true;
+            }
+            if (!retrievalFailed) {
+                try {
+                    Map<String, Object> difyResult = difyClient.chat(dto.getQuestion(), record, context,
+                            resolveConversationId(dto.getConversationId(), dto.getNewSession(), userId), userId);
+                    Object answerObj = difyResult == null ? null : difyResult.get("answer");
+                    if (answerObj != null && !answerObj.toString().isBlank()) {
+                        String answer = answerObj.toString();
+                        String conversationId = difyResult.get("conversation_id") == null
+                                ? "" : difyResult.get("conversation_id").toString();
+                        saveChat(userId, dto.getQuestion(), answer, null, conversationId);
+                        Map<String, Object> result = new HashMap<>();
+                        result.put("answer", answer);
+                        result.put("sources", Collections.emptyList());
+                        result.put("engine", "dify-chatflow");
+                        result.put("retrieval", "dify");
+                        result.put("conversationId", conversationId);
+                        return result;
+                    }
+                    log.warn("Dify 返回空 answer，回退本地 RAG");
+                } catch (Exception e) {
+                    log.warn("Dify 调用失败，回退本地 RAG: {}", e.getMessage());
+                }
             }
         }
 
@@ -95,6 +100,10 @@ public class AiChatServiceImpl implements AiChatService {
 
         Map<String, Object> result = new HashMap<>(aiResult);
         result.put("conversationId", localSessionId);
+        if (retrievalFailed) {
+            // 标记本条走了检索失败降级，供前端提示回答未引用知识库
+            result.put("retrieval", "fallback-local");
+        }
         return result;
     }
 
@@ -134,7 +143,7 @@ public class AiChatServiceImpl implements AiChatService {
         return latest == null ? "" : latest.getDifyConversationId();
     }
 
-    /** 保存对话记录（含 RAG 溯源引用和 Dify 会话 ID）。 */
+    //保存对话记录（含 RAG 溯源引用和 Dify 会话 ID）。
     private void saveChat(Long userId, String question, String answer, Object sources, String difyConversationId) {
         AiChat chat = new AiChat();
         chat.setUserId(userId);
@@ -156,7 +165,7 @@ public class AiChatServiceImpl implements AiChatService {
                 .eq(AiChat::getUserId, userId)
                 .orderByAsc(AiChat::getId));
 
-        // 按会话归组：同一 Dify 会话的问答合并为一段对话；无会话 ID 的单轮记录单独成组
+        // 按会话归组：同一Dify会话的问答合并为一段对话；无会话ID的单轮记录单独成组
         Map<String, List<AiChat>> grouped = new LinkedHashMap<>();
         for (AiChat chat : chats) {
             String key = (chat.getDifyConversationId() == null || chat.getDifyConversationId().isBlank())
@@ -182,12 +191,17 @@ public class AiChatServiceImpl implements AiChatService {
         // 最近活跃的会话排前面
         sessions.sort((a, b) -> ((LocalDateTime) b.get("updateTime")).compareTo((LocalDateTime) a.get("updateTime")));
 
-        int from = (int) ((pageNum - 1) * pageSize);
-        int to = Math.min(from + pageSize.intValue(), sessions.size());
-        List<Map<String, Object>> records = from >= sessions.size()
+        // 分页参数兜底：页码至少为 1、每页 1~100 条，避免from为负或位移溢出
+        long safePage = pageNum == null || pageNum < 1 ? 1L : pageNum;
+        long safeSize = pageSize == null ? 10L : Math.min(Math.max(pageSize, 1L), 100L);
+        long offset = safePage - 1 > Integer.MAX_VALUE / safeSize
+                ? Integer.MAX_VALUE : (safePage - 1) * safeSize;
+        int from = (int) Math.min(offset, sessions.size());
+        int to = (int) Math.min(offset + safeSize, sessions.size());
+        List<Map<String, Object>> records = from >= to
                 ? Collections.emptyList() : sessions.subList(from, to);
 
-        Page<Map<String, Object>> page = new Page<>(pageNum, pageSize, sessions.size());
+        Page<Map<String, Object>> page = new Page<>(safePage, safeSize, sessions.size());
         page.setRecords(records);
         return page;
     }
@@ -209,7 +223,12 @@ public class AiChatServiceImpl implements AiChatService {
             throw new BusinessException("会话标识不能为空");
         }
         if (sessionId.startsWith("solo-")) {
-            deleteHistory(Long.parseLong(sessionId.substring(5)), userId);
+            try {
+                deleteHistory(Long.parseLong(sessionId.substring(5)), userId);
+            } catch (NumberFormatException e) {
+                // 非法 solo- 标识按会话不存在处理，避免抛 500
+                throw new BusinessException("会话不存在或无权删除");
+            }
             return;
         }
         int removed = aiChatMapper.delete(Wrappers.<AiChat>lambdaQuery()

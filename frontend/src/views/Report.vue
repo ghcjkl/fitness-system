@@ -392,7 +392,7 @@ const formatSize = (size) => {
   return `${(size / 1024 / 1024).toFixed(2)} MB`
 }
 
-const formatTime = (time) => (time ? String(time).replace('T', ' ').slice(0, 16) : '-')
+import { formatTime } from '../utils/format'
 
 onMounted(() => {
   load()

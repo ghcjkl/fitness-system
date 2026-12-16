@@ -38,7 +38,7 @@ public class AiPlanServiceImpl implements AiPlanService {
     private static final Pattern MEAL_HEADER = Pattern.compile(
             "^(早餐|午餐|晚餐|加餐)（约\\s*(\\d+)%，约\\s*([\\d,]+)\\s*kcal）");
     // 运动方案的每日安排：周一  训练内容
-    private static final Pattern DAY_LINE = Pattern.compile("^(周[一二三四五六日])\\s+(.+)$");
+    private static final Pattern  DAY_LINE = Pattern.compile("^(周[一二三四五六日])\\s+(.+)$");
     private static final Pattern MINUTES = Pattern.compile("(\\d+)\\s*分钟");
     private static final Pattern KCAL = Pattern.compile("([\\d,]+)\\s*kcal");
     private static final Pattern GRAM = Pattern.compile("([\\d.]+)\\s*(?:g|克|ml|毫升)");
@@ -161,7 +161,7 @@ public class AiPlanServiceImpl implements AiPlanService {
         return result;
     }
 
-    /** 饮食方案：每个餐次生成一条今日饮食记录，宏量营养素按餐次占比拆分 */
+    //饮食方案：每个餐次生成一条今日饮食记录，宏量营养素按餐次占比拆分。
     private Map<String, Object> adoptDiet(AiPlan plan, Long userId) {
         String[] lines = plan.getContent().split("\\R");
         int kcalTarget = 0, proteinTarget = 0, fatTarget = 0, carbTarget = 0;
@@ -189,7 +189,8 @@ public class AiPlanServiceImpl implements AiPlanService {
                 addDietRecord(records, userId, meal, pct, kcal, items,
                         proteinTarget, fatTarget, carbTarget, today, now);
                 meal = header.group(1);
-                pct = Integer.parseInt(header.group(2));
+                // 营养占比限定在 0-100，防止方案文本里的异常数值放大营养目标
+                pct = Math.min(Math.max(Integer.parseInt(header.group(2)), 0), 100);
                 kcal = Double.parseDouble(header.group(3).replace(",", ""));
                 items = new ArrayList<>();
                 continue;
@@ -223,7 +224,7 @@ public class AiPlanServiceImpl implements AiPlanService {
         return result;
     }
 
-    /** 运动方案：只取今天对应星期的那一条安排 */
+    //运动方案：只取今天对应星期的那一条安排。
     private Map<String, Object> adoptSport(AiPlan plan, Long userId) {
         LocalDate today = LocalDate.now();
         String weekDay = chineseWeekday(today);
@@ -301,7 +302,7 @@ public class AiPlanServiceImpl implements AiPlanService {
         return matcher.find() ? Integer.parseInt(matcher.group(1).replace(",", "")) : 0;
     }
 
-    /** 粗略统计食材克数，ml 按 1:1 视为克 */
+    //粗略统计食材克数，ml 按 1:1 视为克。
     private double sumGrams(String text) {
         Matcher matcher = GRAM.matcher(text);
         double total = 0;
@@ -320,7 +321,8 @@ public class AiPlanServiceImpl implements AiPlanService {
     }
 
     private String cut(String text, int max) {
-        if (text == null) return "";
+        // 边界保护：非正数上限直接返回空串，避免 substring(0, -1) 越界
+        if (text == null || max <= 0) return "";
         return text.length() <= max ? text : text.substring(0, max - 1) + "…";
     }
 

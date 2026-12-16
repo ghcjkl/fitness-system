@@ -8,12 +8,16 @@ import com.fitness.fitness.vo.Result;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
 
+@Validated
 @RestController
 @RequestMapping("/community")
 public class CommunityController {
@@ -37,8 +41,8 @@ public class CommunityController {
      * 分页查询社区全部动态（含当前用户是否已点赞）
      */
     @GetMapping("/page")
-    public Result<Page<CommunityVO>> page(@RequestParam(defaultValue = "1") Long pageNum,
-                                          @RequestParam(defaultValue = "10") Long pageSize,
+    public Result<Page<CommunityVO>> page(@RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") @Max(value = 100000, message = "页码过大") Long pageNum,
+                                          @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1") @Max(value = 100, message = "每页条数不能超过 100") Long pageSize,
                                           @RequestParam(required = false) String keyword,
                                           HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -72,8 +76,8 @@ public class CommunityController {
      */
     @GetMapping("/comments")
     public Result<Page<CommentVO>> comments(@RequestParam Long dynamicId,
-                                            @RequestParam(defaultValue = "1") Long pageNum,
-                                            @RequestParam(defaultValue = "10") Long pageSize) {
+                                            @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") @Max(value = 100000, message = "页码过大") Long pageNum,
+                                            @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1") @Max(value = 100, message = "每页条数不能超过 100") Long pageSize) {
         return Result.success(communityService.pageComments(dynamicId, pageNum, pageSize));
     }
 

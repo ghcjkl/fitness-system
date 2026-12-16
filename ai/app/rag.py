@@ -215,7 +215,8 @@ def _retrieve_docs(question: str, health: Dict[str, Any]):
         if reranked:
             retrieval += "+rerank"
         else:
-            docs = docs[:4]
+            # 精排失败时按配置的保留条数截断，避免与 RAG_RERANK_K 不一致
+            docs = docs[:reranker.rerank_k()]
     else:
         docs = docs[:4]
     return docs, retrieval

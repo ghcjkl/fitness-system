@@ -46,7 +46,6 @@ public class DifyClient {
 
     /**
      * 阻塞调用 Dify 对话接口，多轮会话由 conversationId 维持。
-     *
      * @param query          用户本轮输入
      * @param health         健康档案，作为 inputs.health 传给工作流
      * @param context        前置检索上下文，作为 inputs.context 传给工作流

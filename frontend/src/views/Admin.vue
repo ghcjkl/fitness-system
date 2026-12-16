@@ -353,7 +353,7 @@ const removeFood = async (row) => {
   }
 }
 
-const formatTime = (value) => (value ? value.replace('T', ' ').slice(0, 16) : '')
+import { formatTime } from '../utils/format'
 
 const loadUsers = async () => {
   loadingUsers.value = true
@@ -459,7 +459,10 @@ onMounted(async () => {
   try {
     const res = await getFoodCategories()
     categories.value = res.data || []
-  } catch (e) { /* 分类加载失败不影响页面 */ }
+  } catch (e) {
+    // 分类加载失败会让食物下拉为空，需要提示而不是静默
+    ElMessage.error(e.message || '食物分类加载失败')
+  }
 })
 </script>
 

@@ -17,6 +17,7 @@ import com.fitness.fitness.util.UploadFileUtil;
 import com.fitness.fitness.vo.CommentVO;
 import com.fitness.fitness.vo.CommunityVO;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -158,8 +159,12 @@ public class CommunityServiceImpl implements CommunityService {
             like.setDynamicId(id);
             like.setUserId(userId);
             like.setCreateTime(LocalDateTime.now());
-            likeMapper.insert(like);
-            communityMapper.addLike(id, 1);
+            try {
+                likeMapper.insert(like);
+                communityMapper.addLike(id, 1);
+            } catch (DuplicateKeyException ignored) {
+                // 并发重复点赞：唯一索引 uk_dynamic_user 已拦下，按已点赞返回，不再累加计数
+            }
             liked = true;
         }
         Community latest = communityMapper.selectById(id);

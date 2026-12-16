@@ -3,6 +3,7 @@ package com.fitness.fitness.exception;
 import com.fitness.fitness.vo.Result;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -12,9 +13,9 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.stream.Collectors;
 
-/**
- * 全局统一异常拦截
- */
+// 全局统一异常拦截
+
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -60,7 +61,8 @@ public class GlobalExceptionHandler {
     // 兜底捕获所有未知异常
     @ExceptionHandler(Exception.class)
     public Result<?> handleException(Exception e) {
-        e.printStackTrace();
-        return Result.fail("系统异常：" + e.getMessage());
+        // 异常详情只写日志，不回传给前端，避免暴露 SQL、文件路径等内部信息
+        log.error("系统异常", e);
+        return Result.fail("系统繁忙，请稍后重试");
     }
 }

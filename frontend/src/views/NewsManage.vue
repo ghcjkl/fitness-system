@@ -141,7 +141,7 @@ function emptyForm() {
   return { id: null, title: '', summary: '', content: '', cover: '', source: '', status: 1 }
 }
 
-const formatTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '-')
+import { formatTime } from '../utils/format'
 
 const load = async () => {
   loading.value = true

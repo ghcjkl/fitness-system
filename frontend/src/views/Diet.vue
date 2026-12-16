@@ -310,21 +310,27 @@ const load = async () => {
     const res = await dietPage({ pageNum: pageNum.value, pageSize: pageSize.value })
     list.value = res.data.records || []
     total.value = Number(res.data.total || 0)
-  } catch (e) { /* ignore */ }
+  } catch (e) {
+    ElMessage.error(e.message || '饮食记录加载失败')
+  }
 }
 
 const refreshStats = async () => {
   try {
     const res = await dietStats(curDate.value)
     stats.value = res.data
-  } catch (e) { /* ignore */ }
+  } catch (e) {
+    ElMessage.error(e.message || '今日统计加载失败')
+  }
 }
 
 const refreshGoal = async () => {
   try {
     const res = await dietGoal(curDate.value)
     goal.value = res.data
-  } catch (e) { /* ignore */ }
+  } catch (e) {
+    ElMessage.error(e.message || '营养目标加载失败')
+  }
 }
 
 const refresh = () => { load(); refreshStats(); refreshGoal() }

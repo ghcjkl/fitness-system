@@ -3,9 +3,8 @@ package com.fitness.fitness.exception;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-/**
- * 自定义业务异常
- */
+// 自定义业务异常
+
 @Data
 @EqualsAndHashCode(callSuper = false)
 public class BusinessException extends RuntimeException {

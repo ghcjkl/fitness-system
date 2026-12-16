@@ -195,10 +195,7 @@ const removeSelected = async () => {
   }
 }
 
-const formatTime = (value) => {
-  if (!value) return ''
-  return String(value).replace('T', ' ').slice(0, 16)
-}
+import { formatTime } from '../utils/format'
 
 const sourcesOf = (item) => {
   if (!item.sources) return []

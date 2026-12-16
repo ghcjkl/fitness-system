@@ -6,8 +6,11 @@ import com.fitness.fitness.exception.BusinessException;
 import com.fitness.fitness.service.NewsService;
 import com.fitness.fitness.util.UploadFileUtil;
 import com.fitness.fitness.vo.Result;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.util.StringUtils;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -18,6 +21,7 @@ import java.util.Locale;
 /**
  * 管理端资讯维护接口，受 AdminInterceptor 保护
  */
+@Validated
 @RestController
 @RequestMapping("/admin/news")
 public class AdminNewsController {
@@ -34,8 +38,8 @@ public class AdminNewsController {
      * 资讯分页（含已下架）
      */
     @GetMapping("/page")
-    public Result<Page<News>> page(@RequestParam(defaultValue = "1") Long pageNum,
-                                   @RequestParam(defaultValue = "10") Long pageSize,
+    public Result<Page<News>> page(@RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") @Max(value = 100000, message = "页码过大") Long pageNum,
+                                   @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1") @Max(value = 100, message = "每页条数不能超过 100") Long pageSize,
                                    @RequestParam(required = false) String keyword,
                                    @RequestParam(required = false) Integer status) {
         return Result.success(newsService.page(pageNum, pageSize, keyword, status));

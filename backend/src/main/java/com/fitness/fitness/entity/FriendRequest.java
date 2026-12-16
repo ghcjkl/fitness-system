@@ -7,9 +7,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/**
- * 好友申请
- */
+// 好友申请
 @Data
 @TableName("friend_request")
 public class FriendRequest {

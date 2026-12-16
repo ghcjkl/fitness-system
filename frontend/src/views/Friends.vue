@@ -180,21 +180,7 @@ let chatTimer = null
 // 通知外层导航刷新朋友未读角标
 const notifyBadge = () => window.dispatchEvent(new Event('friend-badge-refresh'))
 
-const formatTime = (value) => {
-  if (!value) return ''
-  const date = new Date(value)
-  const diff = Date.now() - date.getTime()
-  const minute = Math.floor(diff / 60000)
-  if (minute < 1) return '刚刚'
-  if (minute < 60) return `${minute}分钟前`
-  const hour = Math.floor(minute / 60)
-  if (hour < 24) return `${hour}小时前`
-  const day = Math.floor(hour / 24)
-  if (day === 1) return '昨天'
-  if (day < 7) return `${day}天前`
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
+import { formatRelativeTime as formatTime } from '../utils/format'
 
 const loadFriendData = async () => {
   friendsLoading.value = true

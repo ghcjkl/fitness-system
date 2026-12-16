@@ -82,14 +82,20 @@ public class ReportServiceImpl implements ReportService {
         report.setFileType(ext);
         report.setFileSize(file.getSize());
         report.setReportDate(reportDate);
-        report.setStatus("DONE");
+        // 上传先落 PENDING，OCR 成功后再置 DONE，失败置 FAILED
+        report.setStatus("PENDING");
         report.setCreateTime(LocalDateTime.now());
         reportMapper.insert(report);
-        // 归档后立即调用本地 OCR；识别失败不影响上传归档
+        // 归档后立即调用本地 OCR；识别失败不影响上传归档，但状态要如实记录
         try {
             applyOcr(report);
         } catch (Exception e) {
             log.warn("体检报告 OCR 识别失败（不影响归档）: {}", e.getMessage());
+            MedicalReport failed = new MedicalReport();
+            failed.setId(report.getId());
+            failed.setStatus("FAILED");
+            reportMapper.updateById(failed);
+            report.setStatus("FAILED");
         }
         return report;
     }
@@ -118,9 +124,7 @@ public class ReportServiceImpl implements ReportService {
         return report;
     }
 
-    /**
-     * 读取归档文件并调用本地 OCR 服务，把识别文本写入 ocr_text
-     */
+    // 读取归档文件并调用本地 OCR 服务，把识别文本写入 ocr_text。
     private void applyOcr(MedicalReport report) {
         String root = basePath.endsWith("/") || basePath.endsWith("\\") ? basePath : basePath + "/";
         File file = new File(root + report.getFilePath());
@@ -178,7 +182,6 @@ public class ReportServiceImpl implements ReportService {
 
         // 每次解读都留档，便于回看
         saveAnalysis(userId, report, answer);
-
         Map<String, Object> result = new HashMap<>();
         result.put("answer", answer);
         result.put("engine", engine);

@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * AI 问答异步化：业务队列 + 死信队列。
- * 消费失败重试 3 次后仍失败，消息进入死信队列，由 DlqConsumer 标记任务 FAILED。
+ * 消费失败重试 3 次后仍失败，消息进入死信队列，由DlqConsumer标记任务 FAILED。
  */
 @Configuration
 public class RabbitMQConfig {
@@ -57,7 +57,6 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(dlqQueue()).to(dlxExchange()).with(DLQ_ROUTING_KEY);
     }
 
-    /** 消息体使用 JSON，生产/消费端统一序列化方式 */
     @Bean
     public Jackson2JsonMessageConverter messageConverter() {
         return new Jackson2JsonMessageConverter();

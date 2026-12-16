@@ -2,6 +2,7 @@ package com.fitness.fitness.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDate;
@@ -12,6 +13,8 @@ public class DietDTO {
     private String mealType; // 早餐/午餐/晚餐/加餐
 
     @NotBlank(message = "食物名称不能为空")
+    // 与 diet.food_name 的 varchar(100) 对齐
+    @Size(max = 100, message = "食物名称不能超过 100 字")
     private String foodName;
 
     @NotNull(message = "摄入量不能为空")

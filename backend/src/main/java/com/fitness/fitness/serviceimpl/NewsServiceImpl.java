@@ -100,9 +100,7 @@ public class NewsServiceImpl implements NewsService {
         return value.trim();
     }
 
-    /**
-     * 未填摘要时从正文首段截取
-     */
+    //未填摘要时从正文首段截取
     private String buildSummary(String summary, String content) {
         if (StringUtils.hasText(summary)) {
             String s = summary.trim();

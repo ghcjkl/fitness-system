@@ -14,7 +14,6 @@ import java.time.format.DateTimeFormatter;
 @Component
 public class UploadFileUtil {
 
-    // 存储根目录，服务器可用环境变量 FITNESS_UPLOAD_DIR 覆盖
     @Value("${fitness.upload-dir:D:/fitness_upload/}")
     private String basePath;
 

@@ -7,9 +7,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * AI 问答异步消费者：正常队列执行任务，死信队列兜底标记失败
- */
+//AI 问答异步消费者：正常队列执行任务，死信队列兜底标记失败
 @Slf4j
 @Component
 public class AiTaskConsumer {

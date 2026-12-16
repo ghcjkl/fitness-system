@@ -21,6 +21,13 @@ logger = logging.getLogger("fitness_ai.knowledge_db")
 
 CHUNK_SIZE = int(db.env("RAG_DB_CHUNK_SIZE", "320"))
 CHUNK_OVERLAP = int(db.env("RAG_DB_CHUNK_OVERLAP", "50"))
+# 切块参数兜底：块长必须为正，重叠必须小于块长，否则切块循环步长为 0 会死循环
+if CHUNK_SIZE <= 0:
+    CHUNK_SIZE = 320
+if CHUNK_OVERLAP < 0:
+    CHUNK_OVERLAP = 0
+if CHUNK_OVERLAP >= CHUNK_SIZE:
+    CHUNK_OVERLAP = max(0, CHUNK_SIZE // 4)
 MIN_SCORE = float(db.env("RAG_DB_MIN_SCORE", "0.30"))
 MAX_FILE_SIZE = 50 * 1024 * 1024
 

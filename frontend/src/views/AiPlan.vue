@@ -32,6 +32,12 @@
             <div v-if="m.sources && m.sources.length" class="sources">
               <span v-for="s in m.sources" :key="s.id || s">{{ s.title || s }}</span>
             </div>
+            <div v-if="m.retrieval === 'fallback-local'" class="retrieval-hint">
+              知识库暂时不可用，本条回答未引用文档
+            </div>
+            <div v-else-if="m.retrieval === 'keyword'" class="retrieval-hint">
+              本次为关键词检索结果，精准度可能下降
+            </div>
           </div>
           <span v-if="m.role === 'user'" class="avatar" aria-hidden="true">我</span>
         </div>
@@ -201,10 +207,7 @@ const toggleTag = (tag) => {
   }
 }
 
-const formatTime = (value) => {
-  if (!value) return ''
-  return String(value).replace('T', ' ').slice(0, 16)
-}
+import { formatTime } from '../utils/format'
 
 const loadLatest = async () => {
   try {
@@ -398,7 +401,8 @@ const send = async () => {
     messages.value.push({
       role: 'coach',
       text: data.answer || 'AI暂时没有找到合适的建议。',
-      sources: data.sources || []
+      sources: data.sources || [],
+      retrieval: data.retrieval || ''
     })
   } catch (e) {
     messages.value.push({
@@ -423,15 +427,6 @@ onMounted(loadLatest)
 
 <style scoped>
 .ai-page {
-  --pine: #14352a;
-  --pine-2: #1f5c45;
-  --leaf: #3a7d5c;
-  --lime: #c8f169;
-  --mint: #e9f4e4;
-  --ink: #1b2420;
-  --soft: #46584b;
-  --muted: #78897c;
-  --line: rgba(31, 92, 69, 0.12);
   position: relative;
   max-width: 900px;
   margin: 0 auto;
@@ -866,6 +861,12 @@ onMounted(loadLatest)
   background: linear-gradient(135deg, #2f6b4f, #1f5c45);
   color: #f4fbf0;
   box-shadow: 0 12px 22px -14px rgba(20, 53, 42, 0.75);
+}
+
+.retrieval-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #9a8b6f;
 }
 
 .sources {
@@ -1342,7 +1343,6 @@ textarea:focus-visible {
 .ai-page {
   --pine: #1c5546;
   --pine-2: #1c5546;
-  --leaf: #487965;
   --lime: #d4a56f;
   --mint: #eaf1ec;
   --ink: #1e2b26;

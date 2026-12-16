@@ -48,7 +48,7 @@ public class AiHttpUtil {
     }
 
     /**
-     * 只检索不生成，供 Dify 工作流前置检索使用。
+     * 只检索不生成，供Dify工作流前置检索使用。
      * @param question 用户问题
      * @return 包含 context、sources、retrieval 的 JSON
      */
@@ -78,9 +78,7 @@ public class AiHttpUtil {
                 .bodyToMono(Map.class));
     }
 
-    /**
-     * 同步调用通用GET接口，支持 URI 模板变量（如 /x?keyword={k}），变量值由框架统一转义
-     */
+    // 同步调用通用GET接口，支持 URI模板变量，变量值由框架统一转义
     public Map<String, Object> getAi(String uri, Object... uriVars) {
         return call(() -> aiWebClient.get()
                 .uri(uri, uriVars)
@@ -88,9 +86,7 @@ public class AiHttpUtil {
                 .bodyToMono(Map.class));
     }
 
-    /**
-     * 同步调用通用DELETE接口
-     */
+    // 同步调用通用DELETE接口
     public Map<String, Object> deleteAi(String uri) {
         return call(() -> aiWebClient.delete()
                 .uri(uri)
@@ -98,9 +94,7 @@ public class AiHttpUtil {
                 .bodyToMono(Map.class));
     }
 
-    /**
-     * 同步调用表单上传接口
-     */
+    // 同步调用表单上传接口
     public Map<String, Object> postMultipart(String uri, MultipartBodyBuilder builder) {
         return call(() -> aiWebClient.post()
                 .uri(uri)
@@ -110,9 +104,7 @@ public class AiHttpUtil {
                 .bodyToMono(Map.class));
     }
 
-    /**
-     * 调用本地 OCR 服务识别体检报告，返回包含 text、lines 的结果
-     */
+    //调用本地OCR服务识别体检报告，返回包含text、lines 的结果
     public Map<String, Object> ocr(byte[] bytes, String filename) {
         MultipartBodyBuilder builder = new MultipartBodyBuilder();
         builder.part("file", new ByteArrayResource(bytes) {
@@ -143,9 +135,7 @@ public class AiHttpUtil {
         }
     }
 
-    /**
-     * 把 Python 返回的 detail 转成业务提示；其他异常统一提示服务未启动
-     */
+    // 把 Python返回的detail转成业务提示；其他异常统一提示服务未启动
     private BusinessException wrap(Exception e) {
         if (e instanceof WebClientResponseException response) {
             Matcher matcher = DETAIL_PATTERN.matcher(response.getResponseBodyAsString());

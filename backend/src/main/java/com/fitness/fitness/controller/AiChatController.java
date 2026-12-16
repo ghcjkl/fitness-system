@@ -1,19 +1,22 @@
 package com.fitness.fitness.controller;
 
 import com.fitness.fitness.dto.AiChatDTO;
-import com.fitness.fitness.entity.AiChat;
 import com.fitness.fitness.service.AiChatService;
 import com.fitness.fitness.service.AiTaskService;
 import com.fitness.fitness.vo.Result;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
 
+@Validated
 @RestController
 @RequestMapping("/ai")
 public class AiChatController {
@@ -56,8 +59,8 @@ public class AiChatController {
      * 查询历史对话记录：按会话归组，每段对话包含完整的问答数组
      */
     @GetMapping("/history")
-    public Result<Page<Map<String, Object>>> history(@RequestParam(defaultValue = "1") Long pageNum,
-                                                     @RequestParam(defaultValue = "10") Long pageSize,
+    public Result<Page<Map<String, Object>>> history(@RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") @Max(value = 100000, message = "页码过大") Long pageNum,
+                                                     @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1") @Max(value = 100, message = "每页条数不能超过 100") Long pageSize,
                                                      HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
         Page<Map<String, Object>> page = aiChatService.getHistory(pageNum, pageSize, userId);

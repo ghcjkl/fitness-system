@@ -16,10 +16,10 @@ public interface DietService {
     Page<Diet> pageList(Long pageNum, Long pageSize, Long userId);
     void removeByIdAndUserId(Long id, Long userId);
     DailyNutritionVO getDailyStats(LocalDate date, Long userId);
-    /** 查询某月的全部饮食记录（导出用） */
+    //查询某月的全部饮食记录（导出用）
     List<Diet> listByMonth(YearMonth month, Long userId);
-    /** 每日营养目标与摄入对比 */
+    //每日营养目标与摄入对比
     NutritionGoalVO getDailyGoal(LocalDate date, Long userId);
-    /** 按剩余营养目标推荐一餐搭配 */
+    //按剩余营养目标推荐一餐搭配
     RecipeRecommendVO recommend(LocalDate date, Long userId, String mealType, Integer variant);
 }

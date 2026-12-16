@@ -8,6 +8,7 @@ import com.fitness.fitness.mapper.HealthHistoryMapper;
 import com.fitness.fitness.mapper.HealthRecordMapper;
 import com.fitness.fitness.service.HealthRecordService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -68,7 +69,19 @@ public class HealthRecordServiceImpl implements HealthRecordService {
             history.setWeight(weight);
             history.setBodyFat(bodyFat);
             history.setCreateTime(LocalDateTime.now());
-            healthHistoryMapper.insert(history);
+            try {
+                healthHistoryMapper.insert(history);
+            } catch (DuplicateKeyException ignored) {
+                // 并发下同一天快照被唯一索引拦下，改为覆盖已有记录
+                HealthHistory existing = healthHistoryMapper.selectOne(Wrappers.<HealthHistory>lambdaQuery()
+                        .eq(HealthHistory::getUserId, userId)
+                        .eq(HealthHistory::getRecordDate, today));
+                if (existing != null) {
+                    existing.setWeight(weight);
+                    existing.setBodyFat(bodyFat);
+                    healthHistoryMapper.updateById(existing);
+                }
+            }
         } else {
             history.setWeight(weight);
             history.setBodyFat(bodyFat);

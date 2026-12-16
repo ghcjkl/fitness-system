@@ -9,6 +9,5 @@ public class CalorieCalcVO {
     private Integer minutes;
     private Double weight;
     private Double calorie;
-    // 计算说明（体重来源、是否估算）
     private String note;
 }

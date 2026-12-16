@@ -7,9 +7,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/**
- * 好友关系：加好友时双向各存一条，查询更直接
- */
+// 好友关系：加好友时双向各存一条，查询更直接
 @Data
 @TableName("friend")
 public class Friend {

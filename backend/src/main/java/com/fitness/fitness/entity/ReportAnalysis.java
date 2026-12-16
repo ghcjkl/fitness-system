@@ -7,9 +7,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/**
- * 体检报告 AI 解读历史
- */
+// 体检报告 AI 解读历史
 @Data
 @TableName("report_analysis")
 public class ReportAnalysis {

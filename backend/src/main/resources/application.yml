@@ -43,7 +43,8 @@ mybatis-plus:
   type-aliases-package: com.fitness.fitness.entity
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # 排查 SQL 时再临时打开：org.apache.ibatis.logging.stdout.StdOutImpl
+    # log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
 # Python AI
 ai:

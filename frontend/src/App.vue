@@ -18,7 +18,6 @@
   --brand-2: #1c5546;
   --brand-3: #487965;
   --lime: #d4a56f;
-  --orange: #d4a56f;
   --shadow-sm: 0 2px 10px rgba(30, 43, 38, 0.025);
   --shadow: 0 8px 22px rgba(30, 43, 38, 0.055);
 

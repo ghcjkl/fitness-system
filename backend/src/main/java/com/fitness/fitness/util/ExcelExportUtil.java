@@ -11,17 +11,14 @@ import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 
-/**
- * Excel 导出工具：统一处理月份解析、响应头和写文件
- */
+//Excel 导出工具：统一处理月份解析、响应头和写文件
 public final class ExcelExportUtil {
 
     private ExcelExportUtil() {
     }
 
-    /**
-     * 解析 yyyy-MM 格式的月份，为空时取当前月
-     */
+    //解析 yyyy-MM 格式的月份，为空时取当前月
+
     public static YearMonth parseMonth(String month) {
         if (month == null || month.isBlank()) {
             return YearMonth.now();
@@ -33,9 +30,7 @@ public final class ExcelExportUtil {
         }
     }
 
-    /**
-     * 以 Excel 附件形式写入响应
-     */
+    //以 Excel 附件形式写入响应
     public static void write(HttpServletResponse response, String fileName, String sheetName,
                              List<List<String>> head, List<List<Object>> rows) throws IOException {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -45,16 +40,12 @@ public final class ExcelExportUtil {
         EasyExcel.write(response.getOutputStream()).head(head).sheet(sheetName).doWrite(rows);
     }
 
-    /**
-     * null 转空字符串，避免导出出现 "null"
-     */
+    // null 转空字符串，避免导出出现 "null"
     public static String text(String value) {
         return value == null ? "" : value;
     }
 
-    /**
-     * 空值转空字符串
-     */
+    // 空值转空字符串
     public static Object value(Object value) {
         return value == null ? "" : value;
     }

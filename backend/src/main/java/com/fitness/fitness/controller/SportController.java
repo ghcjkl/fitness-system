@@ -12,7 +12,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -21,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+@Validated
 @RestController
 @RequestMapping("/sport")
 public class SportController {
@@ -42,8 +46,8 @@ public class SportController {
      * 分页查询运动记录
      */
     @GetMapping("/page")
-    public Result<Page<Sport>> page(@RequestParam(defaultValue = "1") Long pageNum,
-                                    @RequestParam(defaultValue = "10") Long pageSize,
+    public Result<Page<Sport>> page(@RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") @Max(value = 100000, message = "页码过大") Long pageNum,
+                                    @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1") @Max(value = 100, message = "每页条数不能超过 100") Long pageSize,
                                     HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
         Page<Sport> page = sportService.pageList(pageNum, pageSize, userId);

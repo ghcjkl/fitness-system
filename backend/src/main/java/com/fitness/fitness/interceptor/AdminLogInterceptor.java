@@ -11,9 +11,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.time.LocalDateTime;
 
-/**
- * 记录管理员的所有写操作，成功失败都留痕
- */
+// 记录管理员的所有写操作
+
 @Component
 public class AdminLogInterceptor implements HandlerInterceptor {
 
