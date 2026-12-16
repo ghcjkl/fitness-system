@@ -37,8 +37,7 @@ BULLET_SECTIONS = ("执行要点", "针对你的忌口/健康状况", "需要特
 MEAL_LINE_RE = re.compile(
     r"^(早餐|午餐|晚餐|加餐)\s*[（(]\s*约?\s*(\d+)\s*%\s*[，,]\s*约?\s*([\d,]+)\s*kcal\s*[）)]\s*(.*)$"
 )
-DAY_LINE_RE = re.compile(r"^周[一二三四五六日]\s+\S")
-# 结构化方案用：周一  训练内容
+# 每周安排：周一  训练内容
 DAY_TEXT_RE = re.compile(r"^(周[一二三四五六日])\s+(.+)$")
 DAY_MINUTES_RE = re.compile(r"(?:约\s*)?(\d+)\s*分钟")
 DAY_KCAL_RE = re.compile(r"(?:消耗约|约)\s*([\d,]+)\s*kcal")
@@ -596,7 +595,7 @@ def _validate_sport(text: str, targets: Dict[str, Any], health: Dict[str, Any]) 
         return False, "每日热量与计算值偏差过大"
     if not any(ln.startswith("每周安排") for ln in lines):
         return False, "缺少每周安排"
-    days = [ln for ln in lines if DAY_LINE_RE.match(ln)]
+    days = [ln for ln in lines if DAY_TEXT_RE.match(ln)]
     if len(days) < 4:
         return False, "每周训练天数不足"
     if "执行要点：" not in text:

@@ -64,7 +64,6 @@ public class AiPlanServiceImpl implements AiPlanService {
 
         Map<String, Object> param = new HashMap<>();
         param.put("health", record);
-        param.put("planType", planType);
         if (remark != null && !remark.isBlank()) {
             param.put("remark", remark);
         }

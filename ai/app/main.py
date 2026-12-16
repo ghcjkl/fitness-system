@@ -4,8 +4,8 @@
 对外接口（与 Java 后端 AiHttpUtil 保持一致）：
 - GET  /health            健康检查（含向量索引与大模型配置状态）
 - POST /rag/chat          健康问答   body: {question, health}
-- POST /rag/plan/diet     饮食方案   body: {health, planType, remark}
-- POST /rag/plan/sport    运动方案   body: {health, planType, remark}
+- POST /rag/plan/diet     饮食方案   body: {health, remark}
+- POST /rag/plan/sport    运动方案   body: {health, remark}
 返回统一包含 answer(string) 与 sources(list)，Java 侧直接读取这两个字段。
 """
 import json
@@ -61,7 +61,6 @@ class ChatRequest(BaseModel):
 
 class PlanRequest(BaseModel):
     health: Dict[str, Any]
-    planType: Optional[str] = None
     remark: Optional[str] = ""
 
 

@@ -122,7 +122,7 @@
             <div v-if="p.type === 'meal'" class="meal">
               <div class="meal-main">
                 <span class="meal-name">{{ p.label }}</span>
-                <p class="meal-items">{{ splitItems(p.items).join(' · ') }}</p>
+                <p class="meal-items">{{ p.items.join(' · ') }}</p>
               </div>
               <span class="meal-meta">{{ p.meta }}</span>
             </div>
@@ -275,12 +275,6 @@ const generate = async () => {
     loading.value = false
   }
 }
-
-const splitItems = (items) =>
-  (items || [])
-    .flatMap((item) => String(item).split(' + '))
-    .map((item) => item.trim())
-    .filter(Boolean)
 
 /** 把后端返回的多行文本切成结构化区块，便于排版而不是直接贴一段文字 */
 const parsePlan = (raw) => {
