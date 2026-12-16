@@ -60,7 +60,7 @@ fitness-system/
 │   │   ├── util/                  # AiHttpUtil、DifyClient、JwtUtil、ExcelExportUtil 等
 │   │   └── vo/                    # 响应对象
 │   ├── src/main/resources/application.yml
-│   └── sql/                       # 数据库脚本（step1 ~ step12）
+│   └── sql/                       # 数据库脚本（step1 ~ step15）
 ├── frontend/                      # Vue 3 前端（开发端口 5173）
 │   └── src/
 │       ├── api/                   # 接口封装
@@ -68,6 +68,7 @@ fitness-system/
 │       ├── router/
 │       ├── utils/                 # request、时间格式化等
 │       └── views/                 # 页面
+├── scripts/                       # 辅助脚本（sync-ai.ps1 同步 AI 源码）
 └── ai/                            # Python AI 服务（端口 8000）
     ├── app/
     │   ├── main.py                # FastAPI 入口与路由
@@ -117,8 +118,8 @@ step10_community_like.sql
 step11_ai_plan_adopt.sql
 step12_news.sql
 step13_ai_plan_struct.sql  -- AI 方案结构化字段 plan_json
-schema_update.sql      -- 好友关系、好友申请、私聊消息、报告解读历史
-ai_task.sql            -- AI 异步问答任务表
+step14_friend_report.sql   -- 好友关系、好友申请、私聊消息、报告解读历史
+step15_ai_task.sql         -- AI 异步问答任务表
 ```
 
 ### 2. 启动后端
@@ -157,6 +158,10 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 > 请从 HuggingFace 下载后分别放到 `ai/models/bge-small-zh-v1.5/` 和 `ai/models/bge-reranker-base/`。
 > 缺少向量模型时 AI 计划与问答接口不可用；缺少精排模型会自动跳过 rerank，不影响主流程。
 > OCR 使用 `rapidocr-onnxruntime`，识别模型随 pip 包提供，无需额外下载；当前只识别图片，PDF 报告需先转成图片。
+
+> **代码同步**：`ai/` 是本地 AI 开发目录的代码副本。改完 AI 代码后在仓库根目录执行
+> `powershell -ExecutionPolicy Bypass -File scripts\sync-ai.ps1` 同步 `app/` 与 `requirements.txt`，
+> 避免手工复制导致两份代码不一致；`.env`、`data/`、`models/` 不会被同步。
 
 ### 4. 启动前端
 

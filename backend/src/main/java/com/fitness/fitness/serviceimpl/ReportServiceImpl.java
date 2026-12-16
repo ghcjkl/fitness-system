@@ -1,7 +1,6 @@
 package com.fitness.fitness.serviceimpl;
 
 import cn.hutool.core.io.FileUtil;
-import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fitness.fitness.entity.HealthRecord;
 import com.fitness.fitness.entity.MedicalReport;
@@ -13,6 +12,7 @@ import com.fitness.fitness.service.HealthRecordService;
 import com.fitness.fitness.service.ReportService;
 import com.fitness.fitness.util.AiHttpUtil;
 import com.fitness.fitness.util.DifyClient;
+import com.fitness.fitness.util.UploadFileUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,9 +34,9 @@ import java.util.Set;
 @Service
 public class ReportServiceImpl implements ReportService {
 
-    // 存储根目录，服务器可用环境变量 FITNESS_UPLOAD_DIR 覆盖
-    @Value("${fitness.upload-dir:D:/fitness_upload/}")
-    private String basePath;
+    // 存储根目录由统一上传工具管理，服务器可用环境变量 FITNESS_UPLOAD_DIR 覆盖
+    @Autowired
+    private UploadFileUtil uploadFileUtil;
     @Value("${fitness.ai.provider:local}")
     private String aiProvider;
     private static final long MAX_SIZE = 10 * 1024 * 1024L;
@@ -59,28 +59,14 @@ public class ReportServiceImpl implements ReportService {
             throw new BusinessException("请选择要上传的体检报告");
         }
         String originalName = file.getOriginalFilename();
-        if (originalName == null || !originalName.contains(".")) {
-            throw new BusinessException("文件格式不支持");
-        }
-        String ext = originalName.substring(originalName.lastIndexOf('.') + 1).toLowerCase();
-        if (!ALLOWED_TYPES.contains(ext)) {
-            throw new BusinessException("仅支持 PDF、JPG、JPEG、PNG 格式");
-        }
-        if (file.getSize() > MAX_SIZE) {
-            throw new BusinessException("文件不能超过 10MB");
-        }
-
-        // 按用户分目录存储，避免互相覆盖
-        String relativeDir = "report/" + userId + "/";
-        String root = basePath.endsWith("/") || basePath.endsWith("\\") ? basePath : basePath + "/";
-        FileUtil.mkdir(root + relativeDir);
-        String fileName = IdUtil.simpleUUID() + "." + ext;
-        file.transferTo(new File(root + relativeDir + fileName));
+        // 按用户分目录存储，避免互相覆盖；类型与大小统一由 UploadFileUtil 校验
+        String relativePath = uploadFileUtil.upload(file, "report/" + userId, ALLOWED_TYPES, MAX_SIZE);
+        String ext = relativePath.substring(relativePath.lastIndexOf('.') + 1);
 
         MedicalReport report = new MedicalReport();
         report.setUserId(userId);
         report.setFileName(originalName);
-        report.setFilePath(relativeDir + fileName);
+        report.setFilePath(relativePath);
         report.setFileType(ext);
         report.setFileSize(file.getSize());
         report.setReportDate(reportDate);
@@ -122,8 +108,7 @@ public class ReportServiceImpl implements ReportService {
     @Override
     public Resource download(Long id, Long userId) {
         MedicalReport report = getDetail(id, userId);
-        String root = basePath.endsWith("/") || basePath.endsWith("\\") ? basePath : basePath + "/";
-        File file = new File(root + report.getFilePath());
+        File file = uploadFileUtil.resolve(report.getFilePath());
         if (!file.exists()) {
             throw new BusinessException("报告文件不存在");
         }
@@ -139,8 +124,7 @@ public class ReportServiceImpl implements ReportService {
 
     // 读取归档文件并调用本地 OCR 服务，把识别文本写入 ocr_text。
     private void applyOcr(MedicalReport report) {
-        String root = basePath.endsWith("/") || basePath.endsWith("\\") ? basePath : basePath + "/";
-        File file = new File(root + report.getFilePath());
+        File file = uploadFileUtil.resolve(report.getFilePath());
         if (!file.exists()) {
             throw new BusinessException("报告文件不存在，无法识别");
         }
@@ -234,7 +218,6 @@ public class ReportServiceImpl implements ReportService {
         MedicalReport report = getDetail(id, userId);
         reportMapper.deleteById(id);
         // 磁盘文件删除失败不影响归档记录清理
-        String root = basePath.endsWith("/") || basePath.endsWith("\\") ? basePath : basePath + "/";
-        FileUtil.del(new File(root + report.getFilePath()));
+        FileUtil.del(uploadFileUtil.resolve(report.getFilePath()));
     }
 }
