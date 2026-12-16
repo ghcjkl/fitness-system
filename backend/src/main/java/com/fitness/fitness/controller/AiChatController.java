@@ -68,16 +68,6 @@ public class AiChatController {
     }
 
     /**
-     * 删除整段对话
-     */
-    @DeleteMapping("/history/session/{sessionId}")
-    public Result<Void> deleteSession(@PathVariable String sessionId, HttpServletRequest request) {
-        Long userId = (Long) request.getAttribute("loginUserId");
-        aiChatService.deleteSession(sessionId, userId);
-        return Result.success(null, "删除成功");
-    }
-
-    /**
      * 批量删除整段对话
      */
     @DeleteMapping("/history/session")
@@ -95,15 +85,5 @@ public class AiChatController {
         Long userId = (Long) request.getAttribute("loginUserId");
         aiChatService.clearHistory(userId);
         return Result.success(null, "已清空");
-    }
-
-    /**
-     * 删除单条历史对话记录
-     */
-    @DeleteMapping("/history/{id}")
-    public Result<Void> deleteHistory(@PathVariable Long id, HttpServletRequest request) {
-        Long userId = (Long) request.getAttribute("loginUserId");
-        aiChatService.deleteHistory(id, userId);
-        return Result.success(null, "删除成功");
     }
 }

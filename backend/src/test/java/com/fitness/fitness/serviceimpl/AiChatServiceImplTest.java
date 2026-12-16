@@ -3,7 +3,6 @@ package com.fitness.fitness.serviceimpl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fitness.fitness.dto.AiChatDTO;
 import com.fitness.fitness.entity.AiChat;
-import com.fitness.fitness.exception.BusinessException;
 import com.fitness.fitness.mapper.AiChatMapper;
 import com.fitness.fitness.service.HealthRecordService;
 import com.fitness.fitness.util.AiHttpUtil;
@@ -22,7 +21,6 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -116,14 +114,6 @@ class AiChatServiceImplTest {
         assertEquals(2, page.getRecords().size());
         assertTrue(page.getRecords().stream()
                 .allMatch(item -> item.get("sessionId").toString().startsWith("solo-")));
-    }
-
-    @Test
-    @DisplayName("删除非法单轮会话 ID 时抛出 BusinessException")
-    void deleteSession_invalidSoloId_throwsBusinessException() {
-        BusinessException ex = assertThrows(BusinessException.class,
-                () -> aiChatService.deleteSession("solo-abc", 1L));
-        assertTrue(ex.getMessage() != null && !ex.getMessage().isBlank());
     }
 
     @Test

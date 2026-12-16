@@ -85,7 +85,10 @@
     <section id="plan" class="panel" aria-labelledby="plan-title">
       <header class="panel-head">
         <h2 id="plan-title">最近的{{ typeLabel }}方案</h2>
-        <button class="text-control" type="button" @click="loadLatest">刷新</button>
+        <div class="head-tools">
+          <button class="text-control" type="button" @click="openHistory">历史</button>
+          <button class="text-control" type="button" @click="loadLatest">刷新</button>
+        </div>
       </header>
 
       <div v-if="!plan" class="plan-empty" role="status">
@@ -97,28 +100,28 @@
         <h3>{{ parsed.title || typeLabel + '方案' }}</h3>
         <p v-if="parsed.profile">{{ parsed.profile }}</p>
         <div v-if="parsed.macros.length" class="summary-macros"><span v-for="m in parsed.macros.slice(0, 2)" :key="m.label">{{ m.label }} {{ m.value }}</span></div>
-        <button class="summary-open" type="button" @click="planVisible = true">查看完整方案 <span aria-hidden="true">→</span></button>
-        <button v-if="plan.id" class="summary-adopt" type="button" :disabled="adopting || adopted" @click="adopt">{{ adopted ? '今日已采纳' : '采纳到今日记录' }}</button>
+        <button class="summary-open" type="button" @click="openPlan(plan)">查看完整方案 <span aria-hidden="true">→</span></button>
+        <button v-if="plan.id" class="summary-adopt" type="button" :disabled="adopting || isAdopted(plan)" @click="adoptPlanItem(plan)">{{ isAdopted(plan) ? '今日已采纳' : '采纳到今日记录' }}</button>
       </div>
     </section>
     </aside>
 
     <el-dialog v-model="planVisible" :title="typeLabel + '方案详情'" width="min(760px, calc(100vw - 32px))" class="plan-dialog" append-to-body>
-      <article v-if="plan" class="sheet">
-        <h3 class="sheet-title">{{ parsed.title || typeLabel + '方案' }}</h3>
-        <p v-if="parsed.profile" class="sheet-profile">
-          <span>{{ parsed.profile }}</span>
+      <article v-if="detailPlan" class="sheet">
+        <h3 class="sheet-title">{{ detailParsed.title || typeLabel + '方案' }}</h3>
+        <p v-if="detailParsed.profile" class="sheet-profile">
+          <span>{{ detailParsed.profile }}</span>
         </p>
 
-        <div v-if="parsed.macros.length" class="macro-row">
-          <div v-for="m in parsed.macros" :key="m.label" class="macro">
+        <div v-if="detailParsed.macros.length" class="macro-row">
+          <div v-for="m in detailParsed.macros" :key="m.label" class="macro">
             <span>{{ m.label }}</span>
             <strong>{{ m.value }}</strong>
           </div>
         </div>
 
         <div class="plan-body">
-          <template v-for="(p, i) in parsed.parts" :key="i">
+          <template v-for="(p, i) in detailParsed.parts" :key="i">
             <div v-if="p.type === 'meal'" class="meal">
               <div class="meal-main">
                 <span class="meal-name">{{ p.label }}</span>
@@ -146,6 +149,54 @@
           </template>
         </div>
       </article>
+      <template #footer>
+        <el-button @click="planVisible = false">关闭</el-button>
+        <el-button
+          type="primary"
+          :disabled="adopting || !detailPlan || !detailPlan.id || isAdopted(detailPlan)"
+          @click="adoptPlanItem(detailPlan)"
+        >
+          {{ isAdopted(detailPlan) ? '今日已采纳' : '采纳到今日记录' }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="historyVisible"
+      :title="'历史' + typeLabel + '方案'"
+      width="min(640px, calc(100vw - 32px))"
+      append-to-body
+    >
+      <div v-loading="historyLoading" class="history-list">
+        <button
+          v-for="item in historyList"
+          :key="item.id"
+          class="history-row"
+          type="button"
+          @click="openPlan(item)"
+        >
+          <span class="history-main">
+            <strong>{{ planTitle(item) }}</strong>
+            <time>{{ formatTime(item.createTime) }}</time>
+          </span>
+          <span v-if="isAdopted(item)" class="history-adopted">今日已采纳</span>
+          <span class="history-go" aria-hidden="true">→</span>
+        </button>
+        <p v-if="!historyLoading && !historyList.length" class="history-empty">还没有历史方案。</p>
+      </div>
+      <el-pagination
+        v-if="historyTotal > historyPageSize"
+        v-model:current-page="historyPage"
+        background
+        layout="prev, pager, next"
+        :total="historyTotal"
+        :page-size="historyPageSize"
+        class="history-pager"
+        @current-change="loadHistory"
+      />
+      <template #footer>
+        <el-button @click="historyVisible = false">关闭</el-button>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -154,7 +205,7 @@
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { generatePlan, getLatestPlan, aiChat, adoptPlan } from '../api/ai'
+import { generatePlan, getLatestPlan, planHistory, chatAsync, chatTask, adoptPlan } from '../api/ai'
 
 const router = useRouter()
 
@@ -173,10 +224,18 @@ const type = ref('diet')
 const typeLabel = computed(() => (type.value === 'diet' ? '饮食' : '运动'))
 const remark = ref('')
 const plan = ref(null)
+const detailPlan = ref(null)
 const loading = ref(false)
 const adopting = ref(false)
-const adopted = ref(false)
+// 本次会话内已采纳的方案 ID，配合后端 adoptedToday 决定按钮状态
+const adoptedIds = ref([])
 const planVisible = ref(false)
+const historyVisible = ref(false)
+const historyLoading = ref(false)
+const historyList = ref([])
+const historyTotal = ref(0)
+const historyPage = ref(1)
+const historyPageSize = 10
 const mobilePlanOpen = ref(false)
 const mobilePlanTrigger = ref(null)
 const sidebarClose = ref(null)
@@ -213,15 +272,16 @@ const loadLatest = async () => {
   try {
     const res = await getLatestPlan(type.value)
     plan.value = res.data || null
-    adopted.value = !!(res.data && res.data.adoptedToday)
   } catch (e) {
     plan.value = null
-    adopted.value = false
   }
 }
 
-const adopt = async () => {
-  if (!plan.value || !plan.value.id) return
+const isAdopted = (item) =>
+  !!(item && (item.adoptedToday || adoptedIds.value.includes(item.id)))
+
+const adoptPlanItem = async (item) => {
+  if (!item || !item.id || adopting.value) return
   const target = type.value === 'diet' ? '饮食' : '运动'
   try {
     await ElMessageBox.confirm(
@@ -234,9 +294,13 @@ const adopt = async () => {
   }
   adopting.value = true
   try {
-    const res = await adoptPlan(plan.value.id)
-    adopted.value = true
-    ElMessage.success((res.data && res.data.message) || '已采纳')
+    const res = await adoptPlan(item.id)
+    const data = res.data || {}
+    // 休息日没有写入记录，不算已采纳，与后端标记逻辑保持一致
+    if (Number(data.added) > 0) {
+      adoptedIds.value = [...adoptedIds.value, item.id]
+    }
+    ElMessage.success(data.message || '已采纳')
   } catch (e) {
     ElMessage.error(e.message || '采纳失败')
   } finally {
@@ -248,7 +312,9 @@ const switchType = (value) => {
   if (type.value === value) return
   type.value = value
   plan.value = null
+  detailPlan.value = null
   planVisible.value = false
+  historyVisible.value = false
   loadLatest()
 }
 
@@ -263,12 +329,11 @@ const generate = async () => {
         plan: res.data.plan || null,
         createTime: res.data.createTime || formatTime(new Date().toISOString())
       }
-      adopted.value = false
       ElMessage.success('计划已生成')
-      planVisible.value = true
+      openPlan(plan.value)
     } else {
       await loadLatest()
-      if (plan.value) planVisible.value = true
+      if (plan.value) openPlan(plan.value)
     }
   } catch (e) {
     ElMessage.error(e.message || '生成失败，请稍后再试')
@@ -367,25 +432,66 @@ const parsePlan = (raw) => {
 }
 
 // 新方案优先用后端返回的结构化方案（plan 或数据库里的 planJson），前端不再重复解析格式
-const planStruct = computed(() => {
-  const p = plan.value
-  if (!p) return null
-  if (p.plan) return p.plan
-  if (p.planJson) {
+const structOf = (item) => {
+  if (!item) return null
+  if (item.plan) return item.plan
+  if (item.planJson) {
     try {
-      return JSON.parse(p.planJson)
+      return JSON.parse(item.planJson)
     } catch (e) {
       return null
     }
   }
   return null
-})
+}
 
-const parsed = computed(() => {
-  const struct = planStruct.value
+const parsedOf = (item) => {
+  const struct = structOf(item)
   if (struct && struct.display) return struct.display
-  return parsePlan(plan.value && plan.value.content)
-})
+  return parsePlan(item && item.content)
+}
+
+const parsed = computed(() => parsedOf(plan.value))
+const detailParsed = computed(() => parsedOf(detailPlan.value))
+
+// 历史列表只展示标题与时间，点击后再看完整内容
+const planTitle = (item) => {
+  const display = (structOf(item) || {}).display
+  if (display && display.title) return display.title
+  const first = String((item && item.content) || '')
+    .split('\n')
+    .find((line) => line.trim())
+  return first ? first.trim() : '未命名方案'
+}
+
+const openPlan = (item) => {
+  if (!item) return
+  detailPlan.value = item
+  planVisible.value = true
+}
+
+const loadHistory = async () => {
+  historyLoading.value = true
+  try {
+    const res = await planHistory(type.value, {
+      pageNum: historyPage.value,
+      pageSize: historyPageSize
+    })
+    const data = res.data || {}
+    historyList.value = data.records || []
+    historyTotal.value = data.total || 0
+  } catch (e) {
+    ElMessage.error(e.message || '加载历史方案失败')
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+const openHistory = () => {
+  historyVisible.value = true
+  historyPage.value = 1
+  loadHistory()
+}
 
 const scrollChat = () =>
   nextTick(() => {
@@ -399,6 +505,23 @@ const ask = (text) => {
   send()
 }
 
+// 异步问答轮询：1 秒一次，最多约 2 分钟，避免长请求一直占着连接
+const POLL_INTERVAL = 1000
+const POLL_MAX_TIMES = 120
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const pollChatTask = async (taskId) => {
+  for (let i = 0; i < POLL_MAX_TIMES; i += 1) {
+    await wait(POLL_INTERVAL)
+    const res = await chatTask(taskId)
+    const data = res.data || {}
+    if (data.status === 'DONE') return data.result || {}
+    if (data.status === 'FAILED') throw new Error(data.error || 'AI服务暂时不可用')
+  }
+  throw new Error('AI回复超时，请稍后再试')
+}
+
 const send = async () => {
   const q = question.value.trim()
   if (!q || chatLoading.value) return
@@ -407,8 +530,18 @@ const send = async () => {
   chatLoading.value = true
   scrollChat()
   try {
-    const res = await aiChat(q, { newSession: newSession.value, conversationId: conversationId.value })
-    const data = res.data || {}
+    const res = await chatAsync(q, { newSession: newSession.value, conversationId: conversationId.value })
+    const submitted = res.data || {}
+    let data
+    if (submitted.async && submitted.taskId) {
+      data = await pollChatTask(submitted.taskId)
+    } else {
+      // RabbitMQ 不可用时后端降级同步执行，直接取本次结果
+      if (submitted.status === 'FAILED') {
+        throw new Error(submitted.error || 'AI服务暂时不可用')
+      }
+      data = submitted.result || {}
+    }
     if (data.conversationId) {
       conversationId.value = data.conversationId
       newSession.value = false
@@ -1256,6 +1389,88 @@ textarea:focus-visible {
     opacity: 1;
     transform: translateY(-3px);
   }
+}
+
+/* 方案历史 */
+.head-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid rgba(58, 125, 92, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.history-row:hover {
+  border-color: rgba(58, 125, 92, 0.32);
+  background: #f8faf7;
+}
+
+.history-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.history-main strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-main time {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.history-adopted {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--brand);
+  background: rgba(200, 241, 105, 0.34);
+}
+
+.history-go {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.history-empty {
+  padding: 24px 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.history-pager {
+  margin-top: 14px;
+  justify-content: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

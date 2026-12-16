@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -123,18 +123,6 @@ def rag_chat(req: ChatRequest, _: None = Depends(check_rag_token)) -> Dict[str, 
 def rag_retrieve(req: RetrieveRequest, _: None = Depends(check_rag_token)) -> Dict[str, Any]:
     """只检索不生成，供 Dify 工作流的 HTTP 节点调用。"""
     return retrieve_context(req.question, _normalize_health(req.health))
-
-
-@app.post("/rag/retrieve/form")
-def rag_retrieve_form(question: str = Form(...), _: None = Depends(check_rag_token)) -> Dict[str, Any]:
-    """form-data 版本，方便 Dify 直接选择变量，避免手动拼 JSON。"""
-    return retrieve_context(question, {})
-
-
-@app.post("/rag/retrieve/query")
-def rag_retrieve_query(question: str, _: None = Depends(check_rag_token)) -> Dict[str, Any]:
-    """查询参数版本，供 HTTP 节点把变量放在 URL 参数里。"""
-    return retrieve_context(question, {})
 
 
 @app.post("/rag/plan/diet")

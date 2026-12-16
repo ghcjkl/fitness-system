@@ -115,8 +115,15 @@ def delete_document(doc_id: int):
     _require_db()
     if not db.get_document(doc_id):
         raise HTTPException(status_code=404, detail="文档不存在")
+    file_path = db.get_file_path(doc_id)
     deleted = db.delete_document(doc_id)
     vector_store.invalidate()
+    # 删库成功后尽力清理原始文件，文件已不存在时只记日志
+    if deleted and file_path:
+        try:
+            os.remove(file_path)
+        except OSError as exc:
+            logger.warning("原始文件删除失败（不影响文档删除）: %s", exc)
     return {"deleted": deleted, "id": doc_id}
 
 

@@ -34,6 +34,7 @@
           </template>
           <template v-else>
             <el-button type="danger" plain size="small" @click="startSelect">删除</el-button>
+            <el-button v-if="total" link type="danger" @click="clearAll">清空全部</el-button>
             <el-button link type="primary" @click="router.push('/ai')">去提问</el-button>
             <el-button link type="primary" @click="loadPage">刷新</el-button>
           </template>
@@ -138,7 +139,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { chatHistory, deleteChatSessions } from '../api/ai'
+import { chatHistory, deleteChatSessions, clearChatHistory } from '../api/ai'
 
 const router = useRouter()
 const records = ref([])
@@ -196,6 +197,27 @@ const removeSelected = async () => {
 }
 
 import { formatTime } from '../utils/format'
+
+// 清空全部问答历史：不可恢复，二次确认后再调接口
+const clearAll = async () => {
+  try {
+    await ElMessageBox.confirm(
+      `确定清空全部 ${total.value} 段对话吗？清空后不可恢复。`,
+      '清空全部',
+      { type: 'warning', confirmButtonText: '清空', cancelButtonText: '取消' }
+    )
+  } catch (e) {
+    return
+  }
+  try {
+    await clearChatHistory()
+    ElMessage.success('已清空')
+    page.value = 1
+    await loadPage()
+  } catch (e) {
+    ElMessage.error(e.message || '清空失败')
+  }
+}
 
 const sourcesOf = (item) => {
   if (!item.sources) return []

@@ -237,6 +237,20 @@ def create_document(title: str, filename: Optional[str], file_type: str, file_ha
         conn.close()
 
 
+def get_file_path(doc_id: int) -> Optional[str]:
+    """取文档原始文件路径，供删除文档时同步清理磁盘文件。"""
+    if not available():
+        return None
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT file_path FROM kb_document WHERE id=%s", (doc_id,))
+            row = cur.fetchone()
+            return row.get("file_path") if row else None
+    finally:
+        conn.close()
+
+
 def delete_document(doc_id: int) -> bool:
     if not available():
         return False

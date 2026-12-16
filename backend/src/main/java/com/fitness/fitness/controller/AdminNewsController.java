@@ -9,14 +9,11 @@ import com.fitness.fitness.vo.Result;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.List;
-import java.util.Locale;
 
 /**
  * 管理端资讯维护接口，受 AdminInterceptor 保护
@@ -25,8 +22,6 @@ import java.util.Locale;
 @RestController
 @RequestMapping("/admin/news")
 public class AdminNewsController {
-
-    private static final List<String> COVER_SUFFIX = List.of(".jpg", ".jpeg", ".png", ".webp");
 
     @Autowired
     private NewsService newsService;
@@ -80,12 +75,7 @@ public class AdminNewsController {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("请选择封面图片");
         }
-        String name = file.getOriginalFilename();
-        String suffix = StringUtils.hasText(name) && name.contains(".")
-                ? name.substring(name.lastIndexOf(".")).toLowerCase(Locale.ROOT) : "";
-        if (!COVER_SUFFIX.contains(suffix)) {
-            throw new BusinessException("封面仅支持 jpg / png / webp 格式");
-        }
+        // 图片格式与大小统一由 UploadFileUtil 校验，这里不再重复判断后缀
         try {
             return Result.success(uploadFileUtil.uploadImg(file));
         } catch (IOException e) {

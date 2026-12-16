@@ -293,39 +293,6 @@ public class AiChatServiceImpl implements AiChatService {
     }
 
     @Override
-    public void deleteHistory(Long id, Long userId) {
-        // 限定 userId，避免删除他人记录
-        int removed = aiChatMapper.delete(Wrappers.<AiChat>lambdaQuery()
-                .eq(AiChat::getId, id)
-                .eq(AiChat::getUserId, userId));
-        if (removed == 0) {
-            throw new BusinessException("记录不存在或无权删除");
-        }
-    }
-
-    @Override
-    public void deleteSession(String sessionId, Long userId) {
-        if (sessionId == null || sessionId.isBlank()) {
-            throw new BusinessException("会话标识不能为空");
-        }
-        if (sessionId.startsWith("solo-")) {
-            try {
-                deleteHistory(Long.parseLong(sessionId.substring(5)), userId);
-            } catch (NumberFormatException e) {
-                // 非法 solo- 标识按会话不存在处理，避免抛 500
-                throw new BusinessException("会话不存在或无权删除");
-            }
-            return;
-        }
-        int removed = aiChatMapper.delete(Wrappers.<AiChat>lambdaQuery()
-                .eq(AiChat::getDifyConversationId, sessionId)
-                .eq(AiChat::getUserId, userId));
-        if (removed == 0) {
-            throw new BusinessException("会话不存在或无权删除");
-        }
-    }
-
-    @Override
     public void deleteSessions(List<String> sessionIds, Long userId) {
         if (sessionIds == null || sessionIds.isEmpty()) {
             throw new BusinessException("请选择要删除的对话");

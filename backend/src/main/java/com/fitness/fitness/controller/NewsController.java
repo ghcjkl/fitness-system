@@ -40,12 +40,4 @@ public class NewsController {
                                    @RequestParam(required = false) String keyword) {
         return Result.success(newsService.page(pageNum, pageSize, keyword, 1));
     }
-
-    /**
-     * 资讯详情
-     */
-    @GetMapping("/{id}")
-    public Result<News> detail(@PathVariable Long id) {
-        return Result.success(newsService.detail(id));
-    }
 }
