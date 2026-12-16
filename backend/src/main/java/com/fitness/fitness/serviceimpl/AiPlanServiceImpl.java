@@ -1,5 +1,7 @@
 package com.fitness.fitness.serviceimpl;
 
+import cn.hutool.json.JSONArray;
+import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -34,17 +36,10 @@ import java.util.regex.Pattern;
 public class AiPlanServiceImpl implements AiPlanService {
     private static final String DIET = "DIET";
     private static final String SPORT = "SPORT";
-    // 餐次标题：早餐（约 25%，约 450 kcal）
-    private static final Pattern MEAL_HEADER = Pattern.compile(
-            "^(早餐|午餐|晚餐|加餐)（约\\s*(\\d+)%，约\\s*([\\d,]+)\\s*kcal）");
-    // 运动方案的每日安排：周一  训练内容
-    private static final Pattern  DAY_LINE = Pattern.compile("^(周[一二三四五六日])\\s+(.+)$");
-    private static final Pattern MINUTES = Pattern.compile("(\\d+)\\s*分钟");
-    private static final Pattern KCAL = Pattern.compile("([\\d,]+)\\s*kcal");
+    // 采纳只认结构化方案，老方案没有 plan_json 时提示重新生成
+    private static final String PLAN_MISSING = "该方案缺少结构化数据，请重新生成方案后再采纳";
+    // 食材克数统计：50g / 200克 / 250ml
     private static final Pattern GRAM = Pattern.compile("([\\d.]+)\\s*(?:g|克|ml|毫升)");
-    private static final Pattern PROTEIN = Pattern.compile("蛋白质\\s*(\\d+)\\s*g");
-    private static final Pattern FAT = Pattern.compile("脂肪\\s*(\\d+)\\s*g");
-    private static final Pattern CARB = Pattern.compile("碳水\\s*(\\d+)\\s*g");
 
     @Autowired
     private AiPlanMapper aiPlanMapper;
@@ -84,6 +79,11 @@ public class AiPlanServiceImpl implements AiPlanService {
         plan.setUserId(userId);
         plan.setPlanType(planType);
         plan.setContent(aiResult.get("answer").toString());
+        // 结构化方案随文本一起落库，采纳时直接读结构，不再解析文本
+        Object struct = aiResult.get("plan");
+        if (struct != null) {
+            plan.setPlanJson(JSONUtil.toJsonStr(struct));
+        }
         Object sources = aiResult.get("sources");
         if (sources != null) {
             plan.setSources(JSONUtil.toJsonStr(sources));
@@ -163,55 +163,37 @@ public class AiPlanServiceImpl implements AiPlanService {
 
     //饮食方案：每个餐次生成一条今日饮食记录，宏量营养素按餐次占比拆分。
     private Map<String, Object> adoptDiet(AiPlan plan, Long userId) {
-        String[] lines = plan.getContent().split("\\R");
-        int kcalTarget = 0, proteinTarget = 0, fatTarget = 0, carbTarget = 0;
-        for (String line : lines) {
-            String text = line.trim();
-            if (!text.startsWith("每日目标：")) continue;
-            kcalTarget = firstInt(text, KCAL);
-            proteinTarget = firstInt(text, PROTEIN);
-            fatTarget = firstInt(text, FAT);
-            carbTarget = firstInt(text, CARB);
-            break;
-        }
+        JSONObject struct = parsePlanJson(plan);
+        JSONObject targets = struct.getJSONObject("targets");
+        int kcalTarget = targets == null ? 0 : targets.getInt("calories", 0);
+        int proteinTarget = targets == null ? 0 : targets.getInt("protein", 0);
+        int fatTarget = targets == null ? 0 : targets.getInt("fat", 0);
+        int carbTarget = targets == null ? 0 : targets.getInt("carbs", 0);
 
         LocalDate today = LocalDate.now();
         LocalDateTime now = LocalDateTime.now();
         List<Diet> records = new ArrayList<>();
-        String meal = null;
-        int pct = 0;
-        double kcal = 0;
-        List<String> items = new ArrayList<>();
-        for (String line : lines) {
-            String text = line.trim();
-            Matcher header = MEAL_HEADER.matcher(text);
-            if (header.find()) {
-                addDietRecord(records, userId, meal, pct, kcal, items,
-                        proteinTarget, fatTarget, carbTarget, today, now);
-                meal = header.group(1);
-                // 营养占比限定在 0-100，防止方案文本里的异常数值放大营养目标
-                pct = Math.min(Math.max(Integer.parseInt(header.group(2)), 0), 100);
-                kcal = Double.parseDouble(header.group(3).replace(",", ""));
-                items = new ArrayList<>();
-                continue;
-            }
-            // 进入执行要点等板块后不再把列表项算进餐次
-            if (text.startsWith("执行要点") || text.startsWith("针对你的忌口")
-                    || text.startsWith("需要特别注意")) {
-                addDietRecord(records, userId, meal, pct, kcal, items,
-                        proteinTarget, fatTarget, carbTarget, today, now);
-                meal = null;
-                items = new ArrayList<>();
-                continue;
-            }
-            if (meal != null && text.startsWith("- ")) {
-                for (String part : text.substring(2).split("\\s*\\+\\s*")) {
-                    if (!part.isBlank()) items.add(part.trim());
+        JSONArray meals = struct.getJSONArray("meals");
+        if (meals != null) {
+            for (int i = 0; i < meals.size(); i++) {
+                JSONObject meal = meals.getJSONObject(i);
+                String name = meal == null ? null : meal.getStr("name");
+                if (name == null || name.isBlank()) continue;
+                List<String> items = new ArrayList<>();
+                JSONArray itemArray = meal.getJSONArray("items");
+                if (itemArray != null) {
+                    for (int j = 0; j < itemArray.size(); j++) {
+                        String item = itemArray.getStr(j);
+                        if (item != null && !item.isBlank()) items.add(item.trim());
+                    }
                 }
+                addDietRecord(records, userId, name,
+                        // 营养占比限定在 0-100，防止异常数值放大营养目标
+                        Math.min(Math.max(meal.getInt("pct", 0), 0), 100),
+                        meal.getDouble("kcal", 0D), items,
+                        proteinTarget, fatTarget, carbTarget, today, now);
             }
         }
-        addDietRecord(records, userId, meal, pct, kcal, items,
-                proteinTarget, fatTarget, carbTarget, today, now);
 
         if (records.isEmpty()) {
             throw new BusinessException("方案中没有可采纳的餐次内容");
@@ -224,37 +206,31 @@ public class AiPlanServiceImpl implements AiPlanService {
         return result;
     }
 
-    //运动方案：只取今天对应星期的那一条安排。
+    //运动方案：只取今天对应星期的那一条安排，分钟数与消耗热量由 Python 算好。
     private Map<String, Object> adoptSport(AiPlan plan, Long userId) {
+        JSONObject struct = parsePlanJson(plan);
         LocalDate today = LocalDate.now();
         String weekDay = chineseWeekday(today);
-        String activity = null;
-        for (String line : plan.getContent().split("\\R")) {
-            Matcher day = DAY_LINE.matcher(line.trim());
-            if (day.matches() && weekDay.equals(day.group(1))) {
-                activity = day.group(2).trim();
-                break;
-            }
-        }
-        if (activity == null || activity.isBlank()) {
+        JSONObject target = findDay(struct.getJSONArray("days"), weekDay);
+        if (target == null) {
             throw new BusinessException("方案中没有找到" + weekDay + "的训练安排");
         }
+        String activity = target.getStr("text", "").trim();
+        int minutes = target.getInt("minutes", 0);
 
         Map<String, Object> result = new HashMap<>();
-        Matcher minutes = MINUTES.matcher(activity);
-        if (!minutes.find()) {
+        if (minutes <= 0) {
             result.put("added", 0);
             result.put("message", weekDay + "是休息日：" + activity + "，无需添加记录");
             return result;
         }
-        Matcher kcal = KCAL.matcher(activity);
+        int kcal = target.getInt("kcal", 0);
         Sport sport = new Sport();
         sport.setUserId(userId);
         sport.setSportType(resolveSportType(activity));
         sport.setExerciseName(cut(activity, 100));
-        sport.setDuration(Integer.parseInt(minutes.group(1)));
-        sport.setConsumeCalorie(kcal.find()
-                ? Double.parseDouble(kcal.group(1).replace(",", "")) : null);
+        sport.setDuration(minutes);
+        sport.setConsumeCalorie(kcal > 0 ? (double) kcal : null);
         sport.setRemark("来自 AI 方案");
         sport.setRecordDate(today);
         sport.setCreateTime(LocalDateTime.now());
@@ -263,6 +239,36 @@ public class AiPlanServiceImpl implements AiPlanService {
         result.put("added", 1);
         result.put("message", "已添加今日运动记录：" + cut(activity, 40));
         return result;
+    }
+
+    //从每周安排里取当天的一条，休息日返回 minutes=0 的条目
+    private JSONObject findDay(JSONArray days, String weekDay) {
+        if (days == null) {
+            return null;
+        }
+        for (int i = 0; i < days.size(); i++) {
+            JSONObject day = days.getJSONObject(i);
+            if (day != null && weekDay.equals(day.getStr("day"))) {
+                return day;
+            }
+        }
+        return null;
+    }
+
+    //读取结构化方案：老方案没有 plan_json 或内容损坏时提示重新生成
+    private JSONObject parsePlanJson(AiPlan plan) {
+        String json = plan.getPlanJson();
+        if (json != null && !json.isBlank()) {
+            try {
+                JSONObject struct = JSONUtil.parseObj(json);
+                if (!struct.isEmpty()) {
+                    return struct;
+                }
+            } catch (Exception ignored) {
+                // JSON 损坏与缺失同样处理
+            }
+        }
+        throw new BusinessException(PLAN_MISSING);
     }
 
     private void addDietRecord(List<Diet> records, Long userId, String meal, int pct, double kcal,
@@ -295,11 +301,6 @@ public class AiPlanServiceImpl implements AiPlanService {
     private String chineseWeekday(LocalDate date) {
         String[] names = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
         return names[date.getDayOfWeek().getValue() - 1];
-    }
-
-    private int firstInt(String text, Pattern pattern) {
-        Matcher matcher = pattern.matcher(text);
-        return matcher.find() ? Integer.parseInt(matcher.group(1).replace(",", "")) : 0;
     }
 
     //粗略统计食材克数，ml 按 1:1 视为克。

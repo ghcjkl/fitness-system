@@ -3,6 +3,8 @@ package com.fitness.fitness.serviceimpl;
 import com.fitness.fitness.entity.AiPlan;
 import com.fitness.fitness.entity.AiPlanAdopt;
 import com.fitness.fitness.entity.Diet;
+import com.fitness.fitness.entity.HealthRecord;
+import com.fitness.fitness.entity.Sport;
 import com.fitness.fitness.exception.BusinessException;
 import com.fitness.fitness.mapper.AiPlanAdoptMapper;
 import com.fitness.fitness.mapper.AiPlanMapper;
@@ -23,16 +25,18 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * AI 方案采纳时的餐次解析与运动安排测试
+ * AI 方案按结构化 plan 采纳的测试
  */
 @ExtendWith(MockitoExtension.class)
 class AiPlanServiceImplTest {
@@ -52,26 +56,33 @@ class AiPlanServiceImplTest {
     @InjectMocks
     private AiPlanServiceImpl aiPlanService;
 
-    private AiPlan plan(String planType, String content) {
+    private AiPlan plan(String planType, String planJson) {
         AiPlan plan = new AiPlan();
         plan.setId(3L);
         plan.setUserId(1L);
         plan.setPlanType(planType);
-        plan.setContent(content);
+        plan.setContent("方案正文");
+        plan.setPlanJson(planJson);
         return plan;
     }
 
+    private String weekDay() {
+        String[] names = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
+        return names[LocalDate.now().getDayOfWeek().getValue() - 1];
+    }
+
     @Test
-    @DisplayName("标准格式饮食方案解析出三个餐次并写入三条记录")
-    void adopt_dietStandardContent_insertsThreeRecords() {
-        String content = "每日目标：1800 kcal，蛋白质 90 g，脂肪 60 g，碳水 200 g\n"
-                + "早餐（约 25%，约 450 kcal）\n"
-                + "- 燕麦 50g + 牛奶 200ml\n"
-                + "午餐（约 40%，约 720 kcal）\n"
-                + "- 米饭 150g + 鸡胸肉 120g\n"
-                + "晚餐（约 35%，约 630 kcal）\n"
-                + "- 西兰花 200g + 三文鱼 100g";
-        when(aiPlanMapper.selectById(3L)).thenReturn(plan("DIET", content));
+    @DisplayName("结构化饮食方案按餐次写入记录，营养素按占比拆分")
+    void adopt_dietStruct_insertsMealRecords() {
+        String json = "{"
+                + "\"type\":\"diet\","
+                + "\"targets\":{\"calories\":1800,\"protein\":90,\"fat\":60,\"carbs\":200},"
+                + "\"meals\":["
+                + "{\"name\":\"早餐\",\"pct\":25,\"kcal\":450,\"items\":[\"燕麦 50g\",\"牛奶 200ml\"]},"
+                + "{\"name\":\"午餐\",\"pct\":40,\"kcal\":720,\"items\":[\"米饭 150g\",\"鸡胸肉 120g\"]},"
+                + "{\"name\":\"晚餐\",\"pct\":35,\"kcal\":630,\"items\":[\"西兰花 200g\",\"三文鱼 100g\"]}"
+                + "]}";
+        when(aiPlanMapper.selectById(3L)).thenReturn(plan("DIET", json));
         when(adoptMapper.selectCount(any())).thenReturn(0L);
 
         Map<String, Object> result = aiPlanService.adopt(3L, 1L);
@@ -84,6 +95,7 @@ class AiPlanServiceImplTest {
         assertEquals(450.0, diets.get(0).getCalorie(), 0.001);
         // 蛋白质目标 90 g 按早餐占比 25% 拆分
         assertEquals(22.5, diets.get(0).getProtein(), 0.001);
+        assertEquals("燕麦 50g、牛奶 200ml", diets.get(0).getFoodName());
         assertEquals("午餐", diets.get(1).getMealType());
         assertEquals("晚餐", diets.get(2).getMealType());
         assertEquals(1L, diets.get(0).getUserId());
@@ -92,28 +104,13 @@ class AiPlanServiceImplTest {
     }
 
     @Test
-    @DisplayName("餐次标题全角半角混用时抛 BusinessException")
-    void adopt_dietHeaderNotMatched_throws() {
-        String content = "每日目标：1800 kcal，蛋白质 90 g\n"
-                + "早餐(约 25%, 约 450 kcal)\n"
-                + "- 燕麦 50g";
-        when(aiPlanMapper.selectById(3L)).thenReturn(plan("DIET", content));
-        when(adoptMapper.selectCount(any())).thenReturn(0L);
-
-        BusinessException ex = assertThrows(BusinessException.class,
-                () -> aiPlanService.adopt(3L, 1L));
-
-        assertEquals("方案中没有可采纳的餐次内容", ex.getMessage());
-        verify(dietMapper, never()).insert(any(Diet.class));
-    }
-
-    @Test
     @DisplayName("营养占比超过 100% 时按 100% 截断")
     void adopt_dietPercentageOver100_clippedToTarget() {
-        String content = "每日目标：2000 kcal，蛋白质 100 g，脂肪 70 g，碳水 250 g\n"
-                + "加餐（约 150%，约 300 kcal）\n"
-                + "- 坚果 30g";
-        when(aiPlanMapper.selectById(3L)).thenReturn(plan("DIET", content));
+        String json = "{"
+                + "\"targets\":{\"calories\":2000,\"protein\":100,\"fat\":70,\"carbs\":250},"
+                + "\"meals\":[{\"name\":\"加餐\",\"pct\":150,\"kcal\":300,\"items\":[\"坚果 30g\"]}]"
+                + "}";
+        when(aiPlanMapper.selectById(3L)).thenReturn(plan("DIET", json));
         when(adoptMapper.selectCount(any())).thenReturn(0L);
 
         Map<String, Object> result = aiPlanService.adopt(3L, 1L);
@@ -123,18 +120,15 @@ class AiPlanServiceImplTest {
         verify(dietMapper).insert(captor.capture());
         Diet diet = captor.getValue();
         assertEquals(100.0, diet.getProtein(), 0.001);
-        assertTrue(diet.getProtein() <= 100.0);
         assertEquals("加餐", diet.getMealType());
     }
 
     @Test
     @DisplayName("运动方案当天是休息日时返回 added=0 且不写入记录")
     void adopt_sportRestDay_returnsZeroAdded() {
-        String[] names = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
-        String weekDay = names[LocalDate.now().getDayOfWeek().getValue() - 1];
-        String content = weekDay + "  休息日拉伸放松\n"
-                + "备注：全天饮水 2000ml";
-        when(aiPlanMapper.selectById(3L)).thenReturn(plan("SPORT", content));
+        String json = "{\"days\":[{\"day\":\"" + weekDay()
+                + "\",\"text\":\"休息日拉伸放松\",\"minutes\":0,\"kcal\":0}]}";
+        when(aiPlanMapper.selectById(3L)).thenReturn(plan("SPORT", json));
         when(adoptMapper.selectCount(any())).thenReturn(0L);
 
         Map<String, Object> result = aiPlanService.adopt(3L, 1L);
@@ -143,5 +137,57 @@ class AiPlanServiceImplTest {
         assertTrue(result.get("message").toString().contains("休息日"));
         verify(sportMapper, never()).insert(any());
         verify(adoptMapper, never()).insert(any(AiPlanAdopt.class));
+    }
+
+    @Test
+    @DisplayName("运动方案当天有安排时按结构里的分钟数与热量写入记录")
+    void adopt_sportActiveDay_insertsSportRecord() {
+        String json = "{\"days\":[{\"day\":\"" + weekDay()
+                + "\",\"text\":\"有氧：快走或慢跑，约 45 分钟，消耗约 300 kcal\","
+                + "\"minutes\":45,\"kcal\":300}]}";
+        when(aiPlanMapper.selectById(3L)).thenReturn(plan("SPORT", json));
+        when(adoptMapper.selectCount(any())).thenReturn(0L);
+
+        Map<String, Object> result = aiPlanService.adopt(3L, 1L);
+
+        assertEquals(1, result.get("added"));
+        ArgumentCaptor<Sport> captor = ArgumentCaptor.forClass(Sport.class);
+        verify(sportMapper).insert(captor.capture());
+        Sport sport = captor.getValue();
+        assertEquals(45, sport.getDuration());
+        assertEquals(300.0, sport.getConsumeCalorie(), 0.001);
+        assertEquals("有氧", sport.getSportType());
+        assertEquals(LocalDate.now(), sport.getRecordDate());
+        verify(adoptMapper).insert(any(AiPlanAdopt.class));
+    }
+
+    @Test
+    @DisplayName("旧方案没有 plan_json 时提示重新生成")
+    void adopt_legacyPlanWithoutStruct_throws() {
+        when(aiPlanMapper.selectById(3L)).thenReturn(plan("DIET", null));
+        when(adoptMapper.selectCount(any())).thenReturn(0L);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> aiPlanService.adopt(3L, 1L));
+
+        assertTrue(ex.getMessage().contains("重新生成"));
+        verify(dietMapper, never()).insert(any(Diet.class));
+    }
+
+    @Test
+    @DisplayName("生成方案时把 Python 返回的 plan 结构一起落库")
+    void generate_savesPlanStruct() {
+        when(healthRecordService.getByUserId(1L)).thenReturn(new HealthRecord());
+        when(aiHttpUtil.postAi(eq("/rag/plan/diet"), any())).thenReturn(Map.of(
+                "answer", "方案正文",
+                "plan", Map.of("meals", List.of(Map.of("name", "早餐")))));
+
+        aiPlanService.generate("diet", "备注", 1L);
+
+        ArgumentCaptor<AiPlan> captor = ArgumentCaptor.forClass(AiPlan.class);
+        verify(aiPlanMapper).insert(captor.capture());
+        String planJson = captor.getValue().getPlanJson();
+        assertNotNull(planJson);
+        assertTrue(planJson.contains("早餐"));
     }
 }

@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """RAG 引擎：向量检索（bge + numpy 余弦）+ 在线大模型生成。
 
-- /rag/chat：问题向量化召回知识块 → 拼装健康档案与资料 → 调用 OpenAI 兼容模型；
+- /rag/chat：问题向量化召回知识块 → 拼装健康档案、最近几轮对话与资料 → 调用 OpenAI 兼容模型；
 - /rag/plan/diet、/rag/plan/sport：先算热量与宏量目标 → 检索知识 → 让模型按前端解析格式输出
   → 结构校验 → 不合格或调用失败时回退本地模板；
-- 两条链路对外 JSON 结构保持一致，Java 侧只读 answer 与 sources。
+- 两条链路对外 JSON 结构保持一致：answer 文本给前端展示，plan 结构给 Java 直接落库。
 """
 import logging
 import re
@@ -38,6 +38,14 @@ MEAL_LINE_RE = re.compile(
     r"^(早餐|午餐|晚餐|加餐)\s*[（(]\s*约?\s*(\d+)\s*%\s*[，,]\s*约?\s*([\d,]+)\s*kcal\s*[）)]\s*(.*)$"
 )
 DAY_LINE_RE = re.compile(r"^周[一二三四五六日]\s+\S")
+# 结构化方案用：周一  训练内容
+DAY_TEXT_RE = re.compile(r"^(周[一二三四五六日])\s+(.+)$")
+DAY_MINUTES_RE = re.compile(r"(?:约\s*)?(\d+)\s*分钟")
+DAY_KCAL_RE = re.compile(r"(?:消耗约|约)\s*([\d,]+)\s*kcal")
+
+# 多轮记忆：只带最近 6 条（约 3 轮），单条内容超长时截断，避免撑爆 Prompt
+HISTORY_LIMIT = 6
+HISTORY_MAX_CHARS = 600
 
 
 # ---------------------------------------------------------------- 基础工具
@@ -244,7 +252,30 @@ def _health_prompt(health: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _prompt_messages(question: str, health: Dict[str, Any], docs: List[Dict[str, Any]]):
+def _history_messages(history: Optional[List[Dict[str, Any]]]) -> List[Dict[str, str]]:
+    """把 Java 传来的当前会话最近几轮问答拼进 Prompt。
+
+    Java 侧已按会话过滤，这里再兜底：只保留 user/assistant、内容非空，
+    并限制条数与单条长度，防止历史过长挤掉知识库上下文。
+    """
+    if not history:
+        return []
+    messages: List[Dict[str, str]] = []
+    for item in history[-HISTORY_LIMIT:]:
+        if not isinstance(item, dict):
+            continue
+        role = str(item.get("role") or "").strip()
+        content = str(item.get("content") or "").strip()
+        if role not in ("user", "assistant") or not content:
+            continue
+        if len(content) > HISTORY_MAX_CHARS:
+            content = content[:HISTORY_MAX_CHARS] + "…"
+        messages.append({"role": role, "content": content})
+    return messages
+
+
+def _prompt_messages(question: str, health: Dict[str, Any], docs: List[Dict[str, Any]],
+                     history: Optional[List[Dict[str, Any]]] = None):
     refs = "\n".join("[%s %s] %s" % (d["id"], d["title"], d["content"]) for d in docs)
     user = prompt_loader.render(
         "qa_user",
@@ -252,7 +283,10 @@ def _prompt_messages(question: str, health: Dict[str, Any], docs: List[Dict[str,
         context=refs,
         question=question or "健康咨询",
     )
-    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages.extend(_history_messages(history))
+    messages.append({"role": "user", "content": user})
+    return messages
 
 
 def _cautions(health: Dict[str, Any], text: str) -> List[str]:
@@ -293,14 +327,16 @@ def _template_answer(question: str, health: Dict[str, Any], docs: List[Dict[str,
     return "\n".join(lines)
 
 
-def answer_question(question: str, health: Dict[str, Any]) -> Dict[str, Any]:
+def answer_question(question: str, health: Dict[str, Any],
+                    history: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     health = health or {}
     question = (question or "").strip()
     docs, retrieval = _retrieve_docs(question, health, k=4)
 
     answer = None
     if llm.is_configured():
-        raw = llm.chat(_prompt_messages(question, health, docs), temperature=0.5, max_tokens=900)
+        raw = llm.chat(_prompt_messages(question, health, docs, history),
+                       temperature=0.5, max_tokens=900)
         if raw:
             answer = _normalize(raw)
 
@@ -701,6 +737,87 @@ def _template_diet(health: Dict[str, Any], remark: str, targets: Dict[str, Any])
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------- 结构化输出
+
+
+def _plan_targets(targets: Dict[str, Any], text: str) -> Dict[str, int]:
+    """目标值优先取方案文本（已校验与计算值偏差不大），缺失时用计算结果。"""
+    return _parse_target_line(text) or {
+        "calories": targets["calories"],
+        "protein": targets["protein"],
+        "fat": targets["fat"],
+        "carbs": targets["carbs"],
+    }
+
+
+def _plan_meals(text: str) -> List[Dict[str, Any]]:
+    """把餐次标题与搭配拆成结构，Java 采纳时直接按结构写饮食记录。"""
+    meals: List[Dict[str, Any]] = []
+    current: Optional[Dict[str, Any]] = None
+    for raw in text.split("\n"):
+        line = raw.strip()
+        match = MEAL_LINE_RE.match(line)
+        if match:
+            name, pct, kcal, tail = match.groups()
+            current = {
+                "name": name,
+                "pct": int(pct),
+                "kcal": int(kcal.replace(",", "")),
+                "items": [],
+            }
+            meals.append(current)
+            tail = tail.strip().lstrip("-").strip()
+            if tail:
+                current["items"].append(tail)
+            continue
+        if line.startswith(BULLET_SECTIONS + ("参考依据",)):
+            current = None
+            continue
+        if current is not None and line.startswith("- "):
+            for part in re.split(r"\s*\+\s*", line[2:]):
+                if part.strip():
+                    current["items"].append(part.strip())
+    return [meal for meal in meals if meal["items"]]
+
+
+def _plan_days(text: str) -> List[Dict[str, Any]]:
+    """每周安排的结构化版本：分钟数与消耗热量在这里算好，Java 端不再解析文本。"""
+    days: List[Dict[str, Any]] = []
+    for raw in text.split("\n"):
+        match = DAY_TEXT_RE.match(raw.strip())
+        if not match:
+            continue
+        content = match.group(2).strip()
+        # 间歇训练会写「快 1 分钟 / 慢 2 分钟，约 30 分钟」，总时长取最后出现的分钟数
+        minutes = DAY_MINUTES_RE.findall(content)
+        kcal = DAY_KCAL_RE.search(content)
+        days.append({
+            "day": match.group(1),
+            "text": content,
+            "minutes": int(minutes[-1]) if minutes else 0,
+            "kcal": int(kcal.group(1).replace(",", "")) if kcal else 0,
+        })
+    return days
+
+
+def _diet_plan_struct(answer: str, targets: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "type": "diet",
+        "goal": targets["goal"],
+        "targets": _plan_targets(targets, answer),
+        "meals": _plan_meals(answer),
+    }
+
+
+def _sport_plan_struct(answer: str, targets: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "type": "sport",
+        "goal": targets["goal"],
+        "targets": _plan_targets(targets, answer),
+        "days": _plan_days(answer),
+    }
+
+
 def build_diet_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]:
     health = health or {}
     targets = _targets(health)
@@ -722,7 +839,13 @@ def build_diet_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]:
         answer = _template_diet(health, remark, targets)
     answer = _insert_bullets(answer, "针对你的忌口/健康状况：", _cautions(health, answer))
     answer = _append_sources(answer, docs)
-    return {"answer": answer, "sources": _sources(docs), "engine": engine, "retrieval": retrieval}
+    return {
+        "answer": answer,
+        "sources": _sources(docs),
+        "plan": _diet_plan_struct(answer, targets),
+        "engine": engine,
+        "retrieval": retrieval,
+    }
 
 
 SPORT_SYSTEM_PROMPT = prompt_loader.load("sport_system")
@@ -865,4 +988,10 @@ def build_sport_plan(health: Dict[str, Any], remark: str = "") -> Dict[str, Any]
         answer = _template_sport(health, remark, targets)
     answer = _insert_bullets(answer, "需要特别注意：", _sport_cautions(health))
     answer = _append_sources(answer, docs)
-    return {"answer": answer, "sources": _sources(docs), "engine": engine, "retrieval": retrieval}
+    return {
+        "answer": answer,
+        "sources": _sources(docs),
+        "plan": _sport_plan_struct(answer, targets),
+        "engine": engine,
+        "retrieval": retrieval,
+    }

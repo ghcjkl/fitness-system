@@ -17,6 +17,8 @@ public class AiPlan {
     private String planType;
     // 方案内容
     private String content;
+    // 结构化方案（JSON）：Python 返回的 plan 字段，采纳时直接按结构写记录
+    private String planJson;
     // RAG溯源引用（JSON字符串）
     private String sources;
     private LocalDateTime createTime;

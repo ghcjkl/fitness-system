@@ -146,4 +146,28 @@ class AiChatServiceImplTest {
         verify(aiChatMapper).insert(captor.capture());
         assertEquals(sessionId, captor.getValue().getDifyConversationId());
     }
+
+    @Test
+    @DisplayName("同一 local 会话继续提问时把最近问答作为 history 传给 Python")
+    @SuppressWarnings("unchecked")
+    void chat_localSession_passesRecentHistory() {
+        AiChatDTO dto = new AiChatDTO();
+        dto.setQuestion("那晚饭呢");
+        dto.setConversationId("local-abc");
+        AiChat previous = chat(1L, "local-abc", "早饭吃什么", LocalDateTime.now());
+        when(healthRecordService.getByUserId(1L)).thenReturn(null);
+        when(aiChatMapper.selectList(any())).thenReturn(List.of(previous));
+        when(aiHttpUtil.chatAi(any())).thenReturn(Map.of("answer", "清淡为主"));
+
+        aiChatService.chat(dto, 1L);
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(aiHttpUtil).chatAi(captor.capture());
+        List<Map<String, Object>> history =
+                (List<Map<String, Object>>) captor.getValue().get("history");
+        assertEquals(2, history.size());
+        assertEquals("user", history.get(0).get("role"));
+        assertEquals("早饭吃什么", history.get(0).get("content"));
+        assertEquals("assistant", history.get(1).get("role"));
+    }
 }

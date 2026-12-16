@@ -116,6 +116,7 @@ step9_knowledge.sql
 step10_community_like.sql
 step11_ai_plan_adopt.sql
 step12_news.sql
+step13_ai_plan_struct.sql  -- AI 方案结构化字段 plan_json
 schema_update.sql      -- 好友关系、好友申请、私聊消息、报告解读历史
 ai_task.sql            -- AI 异步问答任务表
 ```

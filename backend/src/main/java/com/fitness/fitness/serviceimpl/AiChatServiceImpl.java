@@ -83,10 +83,16 @@ public class AiChatServiceImpl implements AiChatService {
             }
         }
 
-        // 本地 RAG：用户提问 + 用户健康档案
+        // 本地 RAG：用户提问 + 用户健康档案 + 当前会话最近几轮问答
+        // 会话 ID 先算出来，才能把同一会话的历史一起传给 Python 拼 Prompt
+        String localSessionId = resolveLocalSessionId(dto);
         Map<String, Object> param = new HashMap<>();
         param.put("question", dto.getQuestion());
         param.put("health", record);
+        List<Map<String, Object>> history = recentHistory(userId, localSessionId);
+        if (!history.isEmpty()) {
+            param.put("history", history);
+        }
 
         // 调用Python AI接口
         Map<String, Object> aiResult = aiHttpUtil.chatAi(param);
@@ -94,8 +100,6 @@ public class AiChatServiceImpl implements AiChatService {
             throw new BusinessException("AI服务返回结果异常");
         }
         String answer = aiResult.get("answer").toString();
-        // 本地 RAG 没有 Dify 会话 ID，用 local- 前缀把同一轮聊天归到同一个历史会话
-        String localSessionId = resolveLocalSessionId(dto);
         saveChat(userId, dto.getQuestion(), answer, aiResult.get("sources"), localSessionId);
 
         Map<String, Object> result = new HashMap<>(aiResult);
@@ -118,6 +122,45 @@ public class AiChatServiceImpl implements AiChatService {
             return incoming;
         }
         return "local-" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    /**
+     * 多轮记忆：取当前 local 会话最近 3 轮问答，按时间正序拼成 role/content 列表。
+     * 清空聊天后新会话没有历史，天然就是首轮。
+     */
+    private List<Map<String, Object>> recentHistory(Long userId, String sessionId) {
+        List<Map<String, Object>> history = new ArrayList<>();
+        if (sessionId == null || sessionId.isBlank()) {
+            return history;
+        }
+        List<AiChat> recent = aiChatMapper.selectList(Wrappers.<AiChat>lambdaQuery()
+                .eq(AiChat::getUserId, userId)
+                .eq(AiChat::getDifyConversationId, sessionId)
+                .orderByDesc(AiChat::getId)
+                .last("LIMIT 3"));
+        if (recent == null || recent.isEmpty()) {
+            return history;
+        }
+        // 查询是倒序取的，反转后才是正常对话顺序
+        List<AiChat> ordered = new ArrayList<>(recent);
+        Collections.reverse(ordered);
+        for (AiChat chat : ordered) {
+            if (chat.getQuestion() != null && !chat.getQuestion().isBlank()) {
+                history.add(message("user", chat.getQuestion()));
+            }
+            if (chat.getAnswer() != null && !chat.getAnswer().isBlank()) {
+                history.add(message("assistant", chat.getAnswer()));
+            }
+        }
+        return history;
+    }
+
+    //拼装一条历史消息
+    private Map<String, Object> message(String role, String content) {
+        Map<String, Object> item = new HashMap<>();
+        item.put("role", role);
+        item.put("content", content);
+        return item;
     }
 
     /**

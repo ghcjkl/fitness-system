@@ -17,7 +17,7 @@ if __name__ == "__main__" and not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     __package__ = "app"
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -55,6 +55,8 @@ app.add_middleware(
 class ChatRequest(BaseModel):
     question: str
     health: Optional[Dict[str, Any]] = None
+    # 多轮记忆：Java 侧传入当前会话最近几轮问答 [{role, content}]
+    history: Optional[List[Dict[str, Any]]] = None
 
 
 class PlanRequest(BaseModel):
@@ -112,7 +114,7 @@ def health() -> Dict[str, Any]:
 
 @app.post("/rag/chat")
 def rag_chat(req: ChatRequest) -> Dict[str, Any]:
-    return answer_question(req.question, req.health or {})
+    return answer_question(req.question, req.health or {}, req.history)
 
 
 @app.post("/rag/retrieve")
