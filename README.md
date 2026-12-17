@@ -219,6 +219,48 @@ npm run dev
 
 > 问答验收计数：`GET /metrics/qa` 返回 answers / llm_ok / retried / retry_ok / guard_rejected / template_fallback / no_evidence，进程内累计，重启清零。
 
+## 计算口径与参数来源
+
+代码里的公式和阈值，取值与出处记在这里。
+
+### 热量与营养素（`DietServiceImpl`）
+
+| 项目 | 取值 | 出处 |
+|---|---|---|
+| 基础代谢 | `10×体重 + 6.25×身高 − 5×年龄 + (男 5 / 女 −161)` | Mifflin-St Jeor |
+| 日常消耗 | BMR × 1.375 | 轻度活动系数，1.2 / 1.375 / 1.55 / 1.725 |
+| 目标热量 | 减脂 −400、增肌 +300、维持 0 kcal/天 | 经验，对应每周约 0.3–0.4 kg |
+| 热量下限 | 1200 kcal | 经验 |
+| 蛋白质 | 1.8 / 2.0 / 1.5 g/kg（减脂 / 增肌 / 维持） | 运动营养常见区间 1.6–2.2 g/kg |
+| 脂肪 | 目标热量 × 25% ÷ 9 | Atwater 系数：脂肪 9、蛋白与碳水 4 kcal/g |
+| 碳水 | 剩余热量 ÷ 4 | 同上 |
+| 无健康档案 | 2000 kcal、蛋白 75 g、碳水 250 g、脂肪 56 g | 通用成人参考值 |
+| 摄入提示 | 热量、脂肪、碳水超目标；蛋白低于目标 60% | 经验 |
+| 推荐容差 | 单餐热量上限 1.15 倍、下限 0.8 倍 | 经验 |
+
+### 运动消耗（`SportServiceImpl`）
+
+按 `kcal = MET × 3.5 × 体重(kg) ÷ 200 × 分钟` 计算，其中 1 MET = 3.5 ml O₂/(kg·min)（ACSM）。MET 表 16 项取自 Compendium of Physical Activities 的对应强度代表值，例如快走 3.8、慢跑 7.0、跑步 8.3、跳绳 11.0。健康档案没填体重时按 60 kg 算，返回说明里会提示是估算值。
+
+### 检索与问答（`ai/app/*_params.py`）
+
+这些参数都在 `*_params.py` 里，每项带 `source` 和 `evidence`（literature / guideline / project），`test_*_params.py` 锁值，改了测试会失败。
+
+| 参数 | 取值 |
+|---|---|
+| `RAG_RECALL_K` / `RAG_RERANK_K` | 10 / 5 |
+| `RAG_MIN_SCORE` | 0.30（bge 余弦相似度） |
+| `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP` | 320 / 40 字 |
+| 关键词兜底 | 标题命中，或至少 2 个查询二元组 |
+| 回答长度 | 问答 700 字，报告解读 900 字 |
+| 心率区间 | (220 − 年龄) × 60%–75% |
+
+### 上传与文本限制
+
+- 体检报告：JPG / PNG，≤10 MB，PDF 需先转图片
+- 其他图片：jpg / jpeg / png / webp / gif / bmp，≤20 MB
+- 报告解读文本：≤65536 字
+
 ## 测试与评测
 
 ```bash
