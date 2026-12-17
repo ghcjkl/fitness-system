@@ -10,7 +10,6 @@
         <el-date-picker v-model="curDate" type="date" value-format="YYYY-MM-DD" @change="refresh" />
       </div>
 
-      <!-- 每日营养目标 -->
       <div style="margin-bottom:18px;">
         <div class="goal-head">
           <b>每日营养目标</b>
@@ -30,7 +29,6 @@
       <el-alert v-if="goal.warnings && goal.warnings.length" type="warning" :closable="false"
         :title="goal.warnings.join('；')" style="margin-bottom:20px;" />
 
-      <!-- 每日营养统计 -->
       <el-row :gutter="12" style="margin-bottom:20px;">
         <el-col :xs="12" :sm="6"><el-card class="stat-card"><div class="stat-label">总热量</div><div class="stat-value">{{ stats.calorie }} kcal</div></el-card></el-col>
         <el-col :xs="12" :sm="6"><el-card class="stat-card"><div class="stat-label">蛋白质</div><div class="stat-value">{{ stats.protein }} g</div></el-card></el-col>
@@ -43,7 +41,6 @@
       <el-alert v-else type="success" :closable="false" title="今日营养摄入均衡，无失衡项" style="margin-bottom:20px;" />
     </el-card>
 
-    <!-- 菜谱推荐 -->
     <el-card style="margin-bottom:20px;">
       <template #header>
         <div class="card-head">
@@ -150,7 +147,6 @@
       </el-form>
     </el-card>
 
-    <!-- 记录列表 -->
     <el-card>
       <template #header>
         <div class="card-head">
@@ -232,7 +228,6 @@ const form = reactive({
 
 const round1 = (v) => Math.round((Number(v) || 0) * 10) / 10
 
-// 输入食物名称时联想食材百科
 const searchFoods = async (query, cb) => {
   if (!query || !query.trim()) return cb([])
   try {
@@ -243,7 +238,6 @@ const searchFoods = async (query, cb) => {
   }
 }
 
-// 按食用量换算营养值
 const applyNutrition = () => {
   if (!selectedFood.value) return
   const ratio = (Number(form.intake) || 0) / 100
@@ -335,7 +329,6 @@ const refreshGoal = async () => {
 
 const refresh = () => { load(); refreshStats(); refreshGoal() }
 
-// 菜谱推荐
 const recommendMeal = ref('午餐')
 const recommendVariant = ref(0)
 const recommending = ref(false)

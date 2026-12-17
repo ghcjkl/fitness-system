@@ -39,18 +39,12 @@ public class DietController {
     @Autowired
     private UploadFileUtil fileUtil;
 
-    /**
-     * 上传餐食照片
-     */
     @PostMapping("/upload")
     public Result<String> upload(@RequestParam("file") MultipartFile file) throws IOException {
         String url = fileUtil.uploadImg(file);
         return Result.success(url, "上传成功");
     }
 
-    /**
-     * 查询某日营养统计
-     */
     @GetMapping("/stats")
     public Result<DailyNutritionVO> stats(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
                                           HttpServletRequest request) {
@@ -59,9 +53,6 @@ public class DietController {
         return Result.success(vo);
     }
 
-    /**
-     * 查询某日营养目标与摄入对比
-     */
     @GetMapping("/goal")
     public Result<NutritionGoalVO> goal(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
                                         HttpServletRequest request) {
@@ -81,9 +72,6 @@ public class DietController {
         return Result.success(dietService.recommend(date == null ? LocalDate.now() : date, userId, mealType, variant));
     }
 
-    /**
-     * 新增饮食打卡
-     */
     @PostMapping("/add")
     public Result<Void> add(@Valid @RequestBody DietDTO dto, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -91,9 +79,6 @@ public class DietController {
         return Result.success(null, "打卡成功");
     }
 
-    /**
-     * 分页查询本人饮食记录
-     */
     @GetMapping("/page")
     public Result<Page<Diet>> page(@RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") @Max(value = 100000, message = "页码过大") Long pageNum,
                                    @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1") @Max(value = 100, message = "每页条数不能超过 100") Long pageSize,
@@ -103,9 +88,6 @@ public class DietController {
         return Result.success(page);
     }
 
-    /**
-     * 导出某月饮食记录 Excel
-     */
     @GetMapping("/export")
     public void export(@RequestParam(required = false) String month,
                        HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -146,9 +128,6 @@ public class DietController {
         return Math.round(value * 10) / 10.0;
     }
 
-    /**
-     * 删除单条饮食记录
-     */
     @DeleteMapping("/delete/{id}")
     public Result<Void> delete(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");

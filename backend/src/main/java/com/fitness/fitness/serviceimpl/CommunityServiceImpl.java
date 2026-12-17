@@ -112,7 +112,6 @@ public class CommunityServiceImpl implements CommunityService {
                 .stream()
                 .collect(Collectors.groupingBy(CommunityComment::getDynamicId, Collectors.counting()));
 
-        // 当前用户已点赞的动态ID
         Set<Long> likedIds = new HashSet<>();
         if (userId != null && !dynamicIds.isEmpty()) {
             likedIds.addAll(likeMapper.selectList(Wrappers.<CommunityLike>lambdaQuery()

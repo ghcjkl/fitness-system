@@ -12,7 +12,6 @@
       </div>
     </header>
 
-    <!-- 分区切换 -->
     <nav class="tabs" role="tablist">
       <button v-for="t in TABS" :key="t.key" type="button" class="tab-btn" :class="{ active: tab === t.key }"
         @click="switchTab(t.key)">
@@ -21,16 +20,13 @@
       </button>
     </nav>
 
-    <!-- 动态分区：首页 / 我的 -->
     <template v-if="tab === 'home' || tab === 'mine'">
-      <!-- 搜索（仅首页） -->
       <div v-if="tab === 'home'" class="search-bar">
         <el-input v-model="searchKeyword" placeholder="搜索动态内容或发布者" clearable
           @keyup.enter="searchPosts" @clear="searchPosts" />
         <el-button type="primary" @click="searchPosts">搜索</el-button>
       </div>
 
-      <!-- 发布器（仅首页） -->
       <div v-if="tab === 'home'" class="publish-card">
         <el-avatar :size="40" :src="myAvatar || ''" class="avatar">{{ myName.charAt(0) }}</el-avatar>
         <div class="publish-main">
@@ -59,7 +55,6 @@
         </div>
       </div>
 
-      <!-- 我的：个人信息条 -->
       <section v-if="tab === 'mine'" class="me-card">
         <el-avatar :size="54" :src="myAvatar || ''" class="me-avatar">{{ myName.charAt(0) }}</el-avatar>
         <div class="me-info">
@@ -80,7 +75,6 @@
 
       <p v-if="tab === 'mine'" class="tab-note">这里只有你自己发布的动态</p>
 
-      <!-- 瀑布流 -->
       <div class="feed" v-loading="tab === 'home' ? loading : tabLoading">
         <article v-for="item in feedList" :key="item.id" class="post-card"
           :class="{ 'text-only': !imgList(item).length }">
@@ -130,7 +124,6 @@
         :page-size="pageSize" v-model:current-page="pageNum" @current-change="load" class="pager" />
     </template>
 
-    <!-- 消息分区：动态互动 -->
     <template v-else>
       <div class="msg-summary">
         <div class="msg-stat">
@@ -162,7 +155,6 @@
       </div>
     </template>
 
-    <!-- 评论弹窗 -->
     <el-dialog v-model="commentVisible" title="评论" width="520px" append-to-body>
       <div v-if="activePost" class="comment-post">
         <div class="comment-post-user">{{ activePost.nickname || '用户' }}</div>
@@ -301,7 +293,6 @@ const loadMessages = async () => {
     const res = await communityPage({ pageNum: 1, pageSize: 50 })
     const mine = (res.data.records || []).filter(item => item.userId === myId.value)
     myPosts.value = mine
-    // 拉取自己最近动态下的评论，聚合成消息流
     const groups = await Promise.all(mine.slice(0, 8).map(async post => {
       const r = await communityComments({ dynamicId: post.id, pageNum: 1, pageSize: 20 })
       return (r.data.records || [])
@@ -316,7 +307,6 @@ const loadMessages = async () => {
   }
 }
 
-/* 评论 */
 const commentVisible = ref(false)
 const activePost = ref(null)
 const comments = ref([])
@@ -484,7 +474,6 @@ onMounted(async () => {
 <style scoped>
 .community-page { max-width: 980px; margin: 0 auto; padding: 0; }
 
-/* 页头 */
 .feed-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .eyebrow {
   font-size: 10px;
@@ -505,7 +494,6 @@ onMounted(async () => {
   color: #5d7565;
 }
 
-/* 搜索 */
 .search-bar {
   display: flex;
   gap: 10px;
@@ -515,7 +503,6 @@ onMounted(async () => {
   max-width: 360px;
 }
 
-/* 分区切换 */
 .tabs {
   display: inline-flex;
   gap: 4px;
@@ -558,7 +545,6 @@ onMounted(async () => {
 
 .tab-note { margin: 0 0 12px; font-size: 12px; color: var(--muted); }
 
-/* 发布器与卡片 */
 .publish-card,
 .post-card {
   background: #fff;
@@ -621,7 +607,6 @@ onMounted(async () => {
   cursor: pointer;
 }
 
-/* 我的信息条 */
 .me-card {
   display: flex;
   align-items: center;
@@ -648,7 +633,6 @@ onMounted(async () => {
 .me-stat b { display: block; font-size: 19px; font-weight: 700; color: var(--brand-2); letter-spacing: -0.02em; }
 .me-stat span { display: block; margin-top: 2px; font-size: 10.5px; color: var(--muted); }
 
-/* 双列瀑布流 */
 .feed { column-count: 2; column-gap: 14px; }
 .post-card {
   position: relative;
@@ -749,7 +733,6 @@ onMounted(async () => {
 .empty-block { column-span: all; }
 .empty-btn { padding: 9px 20px; background: var(--brand-2); border-color: var(--brand-2); }
 
-/* 消息分区 */
 .msg-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -822,7 +805,6 @@ onMounted(async () => {
 .msg-time { display: block; margin-top: 5px; font-size: 10.5px; color: #a2b2a6; }
 .msg-empty { margin-top: 10px; }
 
-/* 评论样式 */
 .comment-post {
   padding: 12px;
   background: #f2f8ee;

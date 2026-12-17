@@ -17,17 +17,25 @@ if __name__ == "__main__" and not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     __package__ = "app"
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from contextlib import asynccontextmanager
+
+# Annotated 在 Python 3.9+ 才进入 typing，3.8 环境回退到 typing_extensions
+try:
+    from typing import Annotated
+except ImportError:  # pragma: no cover - 兼容 Python 3.8
+    from typing_extensions import Annotated
 
 import uvicorn
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints
 
-from . import db, knowledge_api, llm, ocr, reranker, vector_store
+from . import db, knowledge_api, llm, ocr, qa_metrics, reranker, vector_store
 from .auth import check_rag_token
-from .rag import answer_question, build_diet_plan, build_sport_plan, retrieve_context
+from .rag import (
+    HISTORY_LIMIT, HISTORY_MAX_CHARS, answer_question, build_diet_plan, build_sport_plan, retrieve_context,
+)
 
 
 @asynccontextmanager
@@ -60,11 +68,15 @@ app.add_middleware(
 )
 
 
+class HistoryMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=HISTORY_MAX_CHARS)]
+
+
 class ChatRequest(BaseModel):
-    question: str
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
     health: Optional[Dict[str, Any]] = None
-    # 多轮记忆：Java 侧传入当前会话最近几轮问答 [{role, content}]
-    history: Optional[List[Dict[str, Any]]] = None
+    history: Optional[List[HistoryMessage]] = Field(default=None, max_length=HISTORY_LIMIT)
 
 
 class PlanRequest(BaseModel):
@@ -72,8 +84,13 @@ class PlanRequest(BaseModel):
     remark: Optional[str] = ""
 
 
+class ReportAnalysisRequest(BaseModel):
+    reportText: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=65536)]
+    health: Optional[Dict[str, Any]] = None
+
+
 class RetrieveRequest(BaseModel):
-    question: str
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
     # Dify 的变量可能是 JSON 字符串，这里同时兼容对象和字符串
     health: Optional[Any] = None
 
@@ -91,32 +108,41 @@ def _normalize_health(value: Any) -> Dict[str, Any]:
 MAX_OCR_BYTES = 10 * 1024 * 1024
 
 
-def _knowledge_status() -> Dict[str, Any]:
-    """知识库统计，MySQL 不可用时只报错不阻断健康检查。"""
-    try:
-        return {"documents": db.count_documents(), "chunks": db.count_chunks()}
-    except Exception as exc:  # noqa: BLE001
-        return {"documents": 0, "chunks": 0, "error": str(exc)}
-
-
 @app.get("/health")
 def health() -> Dict[str, Any]:
+    vector = vector_store.status()
+    knowledge = vector["database"]
     return {
-        "status": "ok",
+        "status": "ok" if knowledge["available"] else "degraded",
         "service": "fitness-ai",
         "version": "0.4.0",
         "llm_configured": llm.is_configured(),
         "llm_model": llm.model_name(),
-        "vector": vector_store.status(),
+        "vector": vector,
         "rerank": reranker.status(),
         "ocr": ocr.status(),
-        "knowledge": _knowledge_status(),
+        "knowledge": knowledge,
     }
+
+
+@app.get("/metrics/qa")
+def qa_metrics_view() -> Dict[str, int]:
+    return qa_metrics.snapshot()
 
 
 @app.post("/rag/chat")
 def rag_chat(req: ChatRequest, _: None = Depends(check_rag_token)) -> Dict[str, Any]:
-    return answer_question(req.question, req.health or {}, req.history)
+    history = [message.model_dump() for message in req.history or []]
+    return answer_question(req.question, req.health or {}, history)
+
+
+@app.post("/rag/report/analyze")
+def analyze_report(req: ReportAnalysisRequest, _: None = Depends(check_rag_token)) -> Dict[str, Any]:
+    question = "请解读体检报告，指出需要关注的指标，并结合健康档案给出生活建议。"
+    result = answer_question(question, req.health or {}, report_text=req.reportText)
+    if not result["answer"]:
+        raise HTTPException(status_code=503, detail="报告解读暂不可用，请稍后重试")
+    return result
 
 
 @app.post("/rag/retrieve")
@@ -139,7 +165,7 @@ def rag_plan_sport(req: PlanRequest, _: None = Depends(check_rag_token)) -> Dict
 async def ocr_recognize(file: UploadFile = File(...),
                         _: None = Depends(check_rag_token)) -> Dict[str, Any]:
     """体检报告图片识别，供 Java 端 ReportServiceImpl 调用。"""
-    raw = await file.read()
+    raw = await file.read(MAX_OCR_BYTES + 1)
     if len(raw) > MAX_OCR_BYTES:
         raise HTTPException(status_code=413, detail="图片不能超过 10MB")
     try:

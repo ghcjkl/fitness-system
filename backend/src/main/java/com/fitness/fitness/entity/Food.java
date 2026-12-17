@@ -12,7 +12,6 @@ import java.time.LocalDateTime;
 public class Food {
     @TableId(type = IdType.AUTO)
     private Long id;
-    // 食物名称
     private String name;
     // 别名，搜索用
     private String alias;

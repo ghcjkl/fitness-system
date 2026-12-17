@@ -4,9 +4,6 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/**
- * 收到的好友申请
- */
 @Data
 public class FriendRequestVO {
     private Long id;

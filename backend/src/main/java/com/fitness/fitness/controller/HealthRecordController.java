@@ -26,9 +26,6 @@ public class HealthRecordController {
         return Result.success(null, "档案保存成功");
     }
 
-    /**
-     * 查询本人健康档案
-     */
     @GetMapping("/get")
     public Result<HealthRecord> get(HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");

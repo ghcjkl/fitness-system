@@ -12,11 +12,8 @@ import java.time.LocalDateTime;
 public class CommunityComment {
     @TableId(type = IdType.AUTO)
     private Long id;
-    // 所属动态ID
     private Long dynamicId;
-    // 评论用户ID
     private Long userId;
-    // 评论内容
     private String content;
     private LocalDateTime createTime;
 }

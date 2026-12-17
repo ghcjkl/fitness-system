@@ -1,4 +1,3 @@
--- ========== 12. 健康指标历史表 health_history（体重/体脂趋势） ==========
 CREATE TABLE IF NOT EXISTS health_history (
     id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键',
     user_id BIGINT NOT NULL COMMENT '用户id',

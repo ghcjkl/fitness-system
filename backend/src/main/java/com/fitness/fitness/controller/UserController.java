@@ -25,62 +25,41 @@ public class UserController {
     @Autowired
     private UserService userService;
 
-    /**
-     * 上传头像
-     */
     @PostMapping("/avatar")
     public Result<Void> uploadAvatar(@RequestParam("file") MultipartFile file, HttpServletRequest request) {
         userService.updateAvatar(file, getLoginUserId(request));
         return Result.success(null, "头像上传成功");
     }
 
-    /**
-     * 登录
-     */
     @PostMapping("/login")
     public Result<String> login(@Valid @RequestBody LoginDTO dto) {
         String token = userService.login(dto);
         return Result.success(token, "登录成功");
     }
 
-    /**
-     * 注册
-     */
     @PostMapping("/register")
     public Result<Void> register(@Valid @RequestBody RegisterDTO dto) {
         userService.register(dto);
         return Result.success(null, "注册成功");
     }
 
-    /**
-     * 修改个人基础信息
-     */
     @PostMapping("/profile")
     public Result<Void> updateProfile(@RequestBody UpdateProfileDTO dto, HttpServletRequest request) {
         userService.updateProfile(dto, getLoginUserId(request));
         return Result.success(null, "修改成功");
     }
 
-    /**
-     * 修改密码
-     */
     @PostMapping("/password")
     public Result<Void> updatePassword(@Valid @RequestBody UpdatePasswordDTO dto, HttpServletRequest request) {
         userService.updatePassword(dto, getLoginUserId(request));
         return Result.success(null, "密码修改成功");
     }
 
-    /**
-     * 查询当前登录用户信息
-     */
     @GetMapping("/info")
     public Result<User> info(HttpServletRequest request) {
         return Result.success(userService.getUserInfo(getLoginUserId(request)));
     }
 
-    /**
-     * 获取当前登录用户ID
-     */
     private Long getLoginUserId(HttpServletRequest request) {
         return (Long) request.getAttribute("loginUserId");
     }

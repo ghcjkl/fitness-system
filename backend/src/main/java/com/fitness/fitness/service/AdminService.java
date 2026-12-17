@@ -9,7 +9,6 @@ import java.util.Map;
 
 public interface AdminService {
 
-    //管理端数据概览
     Map<String, Object> overview();
 
     Page<User> pageUsers(Long pageNum, Long pageSize, String keyword);
@@ -18,12 +17,8 @@ public interface AdminService {
     void deleteCommunity(Long id);
     Page<SysLog> pageLogs(Long pageNum, Long pageSize);
 
-    //食材库分页查询
     Page<Food> pageFoods(Long pageNum, Long pageSize, String keyword, String category);
-    // 新增食材
     void saveFood(Food food);
-    //修改食材
     void updateFood(Long id, Food food);
-    //删除食材
     void deleteFood(Long id);
 }

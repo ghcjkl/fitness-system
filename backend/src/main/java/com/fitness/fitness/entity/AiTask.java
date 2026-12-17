@@ -17,7 +17,6 @@ public class AiTask {
     private String question;
     // 前端带入的会话 ID（Dify 或 local-）
     private String conversationId;
-    // 是否开启新会话
     private Boolean newSession;
     // PENDING / PROCESSING / DONE / FAILED
     private String status;

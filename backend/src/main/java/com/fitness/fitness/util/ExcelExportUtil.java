@@ -30,7 +30,6 @@ public final class ExcelExportUtil {
         }
     }
 
-    //以 Excel 附件形式写入响应
     public static void write(HttpServletResponse response, String fileName, String sheetName,
                              List<List<String>> head, List<List<Object>> rows) throws IOException {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -45,7 +44,6 @@ public final class ExcelExportUtil {
         return value == null ? "" : value;
     }
 
-    // 空值转空字符串
     public static Object value(Object value) {
         return value == null ? "" : value;
     }

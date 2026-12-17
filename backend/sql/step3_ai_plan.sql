@@ -1,4 +1,3 @@
--- ========== 14. AI 方案表 ai_plan（饮食/运动方案） ==========
 CREATE TABLE IF NOT EXISTS ai_plan (
     id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键',
     user_id BIGINT NOT NULL COMMENT '用户id',

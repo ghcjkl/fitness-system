@@ -41,6 +41,17 @@ if ($LASTEXITCODE -ge 8) {
     exit $LASTEXITCODE
 }
 
+# 验收用例一并同步，保证仓库里的测试和代码同源
+$tests = Join-Path $Source 'tests'
+if (Test-Path $tests) {
+    Write-Host "同步 $tests -> $Target\tests" -ForegroundColor Cyan
+    robocopy $tests (Join-Path $Target 'tests') /MIR /XD __pycache__ /NFL /NDL /NJH /NJS /NP
+    if ($LASTEXITCODE -ge 8) {
+        Write-Host "robocopy 同步 tests 失败，退出码 $LASTEXITCODE" -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
+}
+
 $requirements = Join-Path $Source 'requirements.txt'
 if (Test-Path $requirements) {
     Copy-Item $requirements (Join-Path $Target 'requirements.txt') -Force

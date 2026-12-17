@@ -1,11 +1,5 @@
 # -*- coding: utf-8 -*-
-"""MySQL 访问层：知识库文档与向量块。
-
-设计：
-- kb_document 存文档元数据，kb_chunk 存切块与向量（float32 二进制）；
-- 检索时由 vector_store 一次性载入内存建立矩阵，数据库是唯一事实来源；
-- 首次启动且表为空时，把 knowledge.py 的 30 条内置知识迁移进库。
-"""
+"""MySQL 访问层：kb_document 存元数据、kb_chunk 存切块与 float32 向量；表为空时迁移内置知识。"""
 import hashlib
 import logging
 import os
@@ -373,18 +367,16 @@ def update_embeddings(pairs: List[Tuple[bytes, int]]) -> None:
 
 
 def stats() -> Dict[str, Any]:
-    result = {"available": available(), "documents": 0, "chunks": 0}
-    if not result["available"]:
-        return result
-    conn = connect()
     try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) AS c FROM kb_document")
-            result["documents"] = int(cur.fetchone()["c"])
-            cur.execute("SELECT COUNT(*) AS c FROM kb_chunk")
-            result["chunks"] = int(cur.fetchone()["c"])
-    except Exception:  # noqa: BLE001 健康检查不抛错
-        pass
-    finally:
-        conn.close()
-    return result
+        conn = connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) AS c FROM kb_document")
+                documents = int(cur.fetchone()["c"])
+                cur.execute("SELECT COUNT(*) AS c FROM kb_chunk")
+                chunks = int(cur.fetchone()["c"])
+        finally:
+            conn.close()
+    except pymysql.MySQLError:
+        return {"available": False, "documents": None, "chunks": None}
+    return {"available": True, "documents": documents, "chunks": chunks}

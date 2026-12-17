@@ -145,6 +145,7 @@ class AiChatServiceImplTest {
         dto.setQuestion("那晚饭呢");
         dto.setConversationId("local-abc");
         AiChat previous = chat(1L, "local-abc", "早饭吃什么", LocalDateTime.now());
+        previous.setAnswer("🍎".repeat(650));
         when(healthRecordService.getByUserId(1L)).thenReturn(null);
         when(aiChatMapper.selectList(any())).thenReturn(List.of(previous));
         when(aiHttpUtil.chatAi(any())).thenReturn(Map.of("answer", "清淡为主"));
@@ -159,5 +160,7 @@ class AiChatServiceImplTest {
         assertEquals("user", history.get(0).get("role"));
         assertEquals("早饭吃什么", history.get(0).get("content"));
         assertEquals("assistant", history.get(1).get("role"));
+        assertEquals("🍎".repeat(599) + "…", history.get(1).get("content"));
+        assertEquals("🍎".repeat(650), previous.getAnswer());
     }
 }

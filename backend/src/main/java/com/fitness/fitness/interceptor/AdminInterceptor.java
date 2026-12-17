@@ -27,7 +27,8 @@ public class AdminInterceptor implements HandlerInterceptor {
         if (user == null || !"ADMIN".equals(user.getRole())
                 || (user.getStatus() != null && user.getStatus() == 0)) {
             response.setContentType("application/json;charset=utf-8");
-            response.getWriter().write(objectMapper.writeValueAsString(Result.fail("无管理员权限")));
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            objectMapper.writeValue(response.getWriter(), Result.fail(403, "无管理员权限"));
             return false;
         }
         return true;

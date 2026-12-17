@@ -12,7 +12,6 @@ import java.util.Map;
 
 public interface ReportService {
 
-    //上传体检报告并归档
     MedicalReport upload(MultipartFile file, LocalDate reportDate, Long userId) throws IOException;
 
     //查询本人全部报告，按上传时间倒序
@@ -33,7 +32,6 @@ public interface ReportService {
     // AI 解读历史（最近 30 条）
     List<ReportAnalysis> analysisHistory(Long userId);
 
-    // 删除一条解读历史
     void deleteAnalysis(Long id, Long userId);
 
     //删除报告及磁盘文件，仅限本人

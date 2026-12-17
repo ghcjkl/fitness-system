@@ -32,9 +32,6 @@ public class FriendController {
         return Result.success(friendService.searchUsers(keyword, userId));
     }
 
-    /**
-     * 发送好友申请
-     */
     @PostMapping("/apply/{userId}")
     public Result<Void> apply(@PathVariable Long userId, HttpServletRequest request) {
         Long loginId = (Long) request.getAttribute("loginUserId");
@@ -42,27 +39,18 @@ public class FriendController {
         return Result.success(null, "好友申请已发送");
     }
 
-    /**
-     * 我收到的待处理好友申请
-     */
     @GetMapping("/requests")
     public Result<List<FriendRequestVO>> requests(HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
         return Result.success(friendService.pendingRequests(userId));
     }
 
-    /**
-     * 待处理申请数量
-     */
     @GetMapping("/requests/count")
     public Result<Long> requestCount(HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
         return Result.success(friendService.pendingCount(userId));
     }
 
-    /**
-     * 同意好友申请
-     */
     @PostMapping("/request/{id}/accept")
     public Result<Void> accept(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -70,9 +58,6 @@ public class FriendController {
         return Result.success(null, "已添加为好友");
     }
 
-    /**
-     * 拒绝好友申请
-     */
     @PostMapping("/request/{id}/reject")
     public Result<Void> reject(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -119,9 +104,6 @@ public class FriendController {
         return Result.success(friendService.sendMessage(dto, userId), "发送成功");
     }
 
-    /**
-     * 上传并发送图片消息
-     */
     @PostMapping("/message/image")
     public Result<FriendMessage> sendImage(@RequestParam Long toUserId,
                                            @RequestParam("file") MultipartFile file,
@@ -140,9 +122,6 @@ public class FriendController {
         return Result.success();
     }
 
-    /**
-     * 全部未读私信数
-     */
     @GetMapping("/unread")
     public Result<Map<String, Long>> unread(HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");

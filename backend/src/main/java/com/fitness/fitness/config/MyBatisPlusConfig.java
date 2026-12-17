@@ -10,7 +10,6 @@ public class MyBatisPlusConfig {
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
-        // 开启分页功能
         interceptor.addInnerInterceptor(new PaginationInnerInterceptor());
         return interceptor;
     }

@@ -84,11 +84,6 @@ public class ReportServiceImpl implements ReportService {
             applyOcr(report);
         } catch (Exception e) {
             log.warn("体检报告 OCR 识别失败（不影响归档）: {}", e.getMessage());
-            MedicalReport failed = new MedicalReport();
-            failed.setId(report.getId());
-            failed.setStatus("FAILED");
-            reportMapper.updateById(failed);
-            report.setStatus("FAILED");
         }
         return report;
     }
@@ -127,17 +122,36 @@ public class ReportServiceImpl implements ReportService {
         return report;
     }
 
-    // 读取归档文件并调用本地 OCR 服务，把识别文本写入 ocr_text。
     private void applyOcr(MedicalReport report) {
+        String text;
+        try {
+            text = recognizeText(report);
+        } catch (RuntimeException e) {
+            // 重试失败时保留上次可用的识别结果。
+            if (report.getOcrText() == null || report.getOcrText().isBlank()) {
+                MedicalReport failed = new MedicalReport();
+                failed.setId(report.getId());
+                failed.setStatus("FAILED");
+                reportMapper.updateById(failed);
+                report.setStatus("FAILED");
+            }
+            throw e;
+        }
+        report.setOcrText(text);
+        report.setStatus("DONE");
+        reportMapper.updateById(report);
+    }
+
+    private String recognizeText(MedicalReport report) {
         File file = resolveReportFile(report.getFilePath());
         if (!file.exists()) {
             throw new BusinessException("报告文件不存在，无法识别");
         }
         Map<String, Object> result = aiHttpUtil.ocr(FileUtil.readBytes(file), report.getFileName());
-        String text = result == null || result.get("text") == null ? "" : result.get("text").toString();
-        report.setOcrText(text);
-        report.setStatus("DONE");
-        reportMapper.updateById(report);
+        if (result == null || result.get("text") == null) {
+            throw new BusinessException("OCR 未返回识别结果，请稍后重试");
+        }
+        return result.get("text").toString();
     }
 
     @Override
@@ -151,9 +165,11 @@ public class ReportServiceImpl implements ReportService {
         if (text == null || text.isBlank()) {
             throw new BusinessException("报告没有可解读的文字，请先完成识别");
         }
+        if (text.codePointCount(0, text.length()) > 65536) {
+            throw new BusinessException("报告文字超过 65536 字，请分成较短的报告后再解读");
+        }
         HealthRecord record = healthRecordService.getByUserId(userId);
-        String question = "请解读我的体检报告：指出异常或需要关注的指标，并结合我的健康档案给出饮食、运动和生活建议。"
-                + "报告信息已完整，请直接输出解读结果，不要追问。\n体检报告内容：\n" + text;
+        String question = "请解读上下文中的体检报告，指出需要关注的指标，并结合健康档案给出生活建议。";
 
         String answer = null;
         String engine = "local-rag";
@@ -172,9 +188,9 @@ public class ReportServiceImpl implements ReportService {
         }
         if (answer == null) {
             Map<String, Object> param = new HashMap<>();
-            param.put("question", question);
+            param.put("reportText", text);
             param.put("health", record);
-            Map<String, Object> aiResult = aiHttpUtil.chatAi(param);
+            Map<String, Object> aiResult = aiHttpUtil.analyzeReport(param);
             Object value = aiResult == null ? null : aiResult.get("answer");
             if (value == null || value.toString().isBlank()) {
                 throw new BusinessException("AI 解读失败，请稍后重试");

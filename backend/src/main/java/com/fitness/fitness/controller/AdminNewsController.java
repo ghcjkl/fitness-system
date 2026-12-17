@@ -40,36 +40,24 @@ public class AdminNewsController {
         return Result.success(newsService.page(pageNum, pageSize, keyword, status));
     }
 
-    /**
-     * 新增资讯
-     */
     @PostMapping
     public Result<Void> create(@RequestBody News news) {
         newsService.create(news);
         return Result.success(null, "发布成功");
     }
 
-    /**
-     * 修改资讯
-     */
     @PutMapping("/{id}")
     public Result<Void> update(@PathVariable Long id, @RequestBody News news) {
         newsService.update(id, news);
         return Result.success(null, "保存成功");
     }
 
-    /**
-     * 删除资讯
-     */
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         newsService.delete(id);
         return Result.success(null, "删除成功");
     }
 
-    /**
-     * 上传封面图
-     */
     @PostMapping("/cover")
     public Result<String> uploadCover(@RequestParam("file") MultipartFile file) {
         if (file == null || file.isEmpty()) {

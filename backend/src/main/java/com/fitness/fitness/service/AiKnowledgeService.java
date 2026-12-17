@@ -13,7 +13,6 @@ public interface AiKnowledgeService {
     // 分页查询知识库文档，keyword 为空时查询全部
     Map<String, Object> documents(long pageNum, long pageSize, String keyword);
 
-    // 查看某文档的切块
     Map<String, Object> chunks(long id);
 
     // 删除文档及其切块

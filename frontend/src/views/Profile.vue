@@ -1,6 +1,5 @@
 <template>
   <div class="profile-page">
-    <!-- 身份卡 -->
     <section class="glass glass-hero">
       <div class="hero-left">
         <el-upload class="avatar-upload" :show-file-list="false" :http-request="doUploadAvatar" accept="image/*">
@@ -31,7 +30,6 @@
       </span>
     </section>
 
-    <!-- 设置区 -->
     <div class="glass-grid">
       <section class="glass glass-panel">
         <header class="panel-head">
@@ -172,7 +170,6 @@ onMounted(load)
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
 }
 
-/* 背景光斑 */
 .aura {
   position: absolute;
   z-index: 0;
@@ -209,7 +206,6 @@ onMounted(load)
   animation-delay: -12s;
 }
 
-/* 毛玻璃基底 */
 .glass {
   position: relative;
   z-index: 1;
@@ -222,7 +218,6 @@ onMounted(load)
     inset 0 1px 0 rgba(255, 255, 255, 0.86);
 }
 
-/* 身份卡 */
 .glass-hero {
   display: flex;
   align-items: center;
@@ -249,7 +244,6 @@ onMounted(load)
   cursor: pointer;
 }
 
-/* 头像柔光 */
 .avatar-halo {
   position: absolute;
   inset: -12px;
@@ -368,7 +362,6 @@ onMounted(load)
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
-/* 设置卡 */
 .glass-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

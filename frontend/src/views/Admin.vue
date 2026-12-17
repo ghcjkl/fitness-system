@@ -6,7 +6,6 @@
     </header>
 
     <el-tabs v-model="tab" class="admin-tabs">
-      <!-- 数据概览 -->
       <el-tab-pane label="数据概览" name="overview">
         <div class="overview-head">
           <span>系统数据实时统计</span>
@@ -21,7 +20,6 @@
         </div>
       </el-tab-pane>
 
-      <!-- 用户管理 -->
       <el-tab-pane label="用户管理" name="users">
         <div class="toolbar">
           <el-input v-model="keyword" placeholder="搜索用户名或昵称" clearable style="width: 240px;"
@@ -63,7 +61,6 @@
           @current-change="loadUsers" class="pager" />
       </el-tab-pane>
 
-      <!-- 动态审核 -->
       <el-tab-pane label="动态审核" name="community">
         <el-table :data="posts" v-loading="loadingPosts" stripe>
           <el-table-column prop="id" label="ID" width="70" />
@@ -88,7 +85,6 @@
           @current-change="loadPosts" class="pager" />
       </el-tab-pane>
 
-      <!-- 食材维护 -->
       <el-tab-pane label="食材维护" name="foods">
         <div class="toolbar">
           <el-input v-model="foodKeyword" placeholder="搜索食材名称或别名" clearable style="width: 220px;"
@@ -123,7 +119,6 @@
           @current-change="loadFoods" class="pager" />
       </el-tab-pane>
 
-      <!-- 操作日志 -->
       <el-tab-pane label="操作日志" name="logs">
         <el-table :data="logs" v-loading="loadingLogs" stripe>
           <el-table-column prop="id" label="ID" width="70" />
@@ -232,7 +227,6 @@ import { getFoodCategories } from '../api/food'
 const tab = ref('overview')
 const pageSize = 10
 
-// 数据概览
 const overview = ref({})
 const loadingOverview = ref(false)
 const overviewCards = [
@@ -275,7 +269,6 @@ const logPage = ref(1)
 const logTotal = ref(0)
 const loadingLogs = ref(false)
 
-// 食材维护
 const emptyFood = () => ({
   id: null, name: '', alias: '', category: '', calorie: null, protein: null,
   carb: null, fat: null, fiber: null, sodium: null, standardPortion: '', description: ''
@@ -473,7 +466,6 @@ onMounted(async () => {
 .pager { justify-content: center; margin-top: 18px; }
 .alias { color: #7b8f82; font-size: 12px; }
 
-/* 数据概览 */
 .overview-head {
   display: flex;
   align-items: center;

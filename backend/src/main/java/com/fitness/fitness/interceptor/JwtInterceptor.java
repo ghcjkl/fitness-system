@@ -24,17 +24,18 @@ public class JwtInterceptor implements HandlerInterceptor {
         String token = request.getHeader("token");
         if (token == null || token.isEmpty()) {
             response.setContentType("application/json;charset=utf-8");
-            response.getWriter().write(objectMapper.writeValueAsString(Result.fail("未登录，请先登录")));
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            objectMapper.writeValue(response.getWriter(), Result.fail(401, "未登录，请先登录"));
             return false;
         }
         try {
-            // 校验token
             Long userId = jwtUtil.getUserId(token);
             request.setAttribute("loginUserId", userId);
             return true;
         } catch (Exception e) {
             response.setContentType("application/json;charset=utf-8");
-            response.getWriter().write(objectMapper.writeValueAsString(Result.fail("token失效，请重新登录")));
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            objectMapper.writeValue(response.getWriter(), Result.unLogin());
             return false;
         }
     }

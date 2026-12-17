@@ -35,9 +35,6 @@ public class ReportController {
     @Autowired
     private ReportService reportService;
 
-    /**
-     * 上传体检报告（可选填体检日期）
-     */
     @PostMapping("/upload")
     public Result<MedicalReport> upload(@RequestParam("file") MultipartFile file,
                                         @RequestParam(required = false) String reportDate,
@@ -52,21 +49,15 @@ public class ReportController {
             }
         }
         MedicalReport report = reportService.upload(file, date, userId);
-        return Result.success(report, "报告上传成功");
+        return Result.success(report, "报告已归档");
     }
 
-    /**
-     * 查询本人全部体检报告
-     */
     @GetMapping("/list")
     public Result<List<MedicalReport>> list(HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
         return Result.success(reportService.list(userId));
     }
 
-    /**
-     * 查询报告详情
-     */
     @GetMapping("/{id}")
     public Result<MedicalReport> detail(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -101,9 +92,6 @@ public class ReportController {
         return Result.success(reportService.recognize(id, userId), "识别完成");
     }
 
-    /**
-     * AI 解读体检报告
-     */
     @PostMapping("/{id}/analyze")
     public Result<Map<String, Object>> analyze(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -119,9 +107,6 @@ public class ReportController {
         return Result.success(reportService.analysisHistory(userId));
     }
 
-    /**
-     * 删除一条 AI 解读历史
-     */
     @DeleteMapping("/analysis/{id}")
     public Result<Void> deleteAnalysis(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -129,9 +114,6 @@ public class ReportController {
         return Result.success(null, "已删除");
     }
 
-    /**
-     * 删除报告
-     */
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");

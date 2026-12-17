@@ -61,8 +61,9 @@ def base_url() -> str:
 
 
 def chat(messages: List[Dict[str, str]], temperature: float = 0.5,
-         max_tokens: int = 900, timeout: Optional[float] = None) -> Optional[str]:
-    """调用对话接口；任何异常都返回 None，保证问答链路可用。"""
+         max_tokens: int = 900, timeout: Optional[float] = None,
+         json_mode: bool = False) -> Optional[str]:
+    """调用对话接口；任何异常都返回 None。json_mode 开启 OpenAI 兼容的 JSON 输出。"""
     key = api_key()
     if not key:
         return None
@@ -75,6 +76,8 @@ def chat(messages: List[Dict[str, str]], temperature: float = 0.5,
         "max_tokens": max_tokens,
         "stream": False,
     }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
     try:
         resp = requests.post(
             base_url() + "/chat/completions",

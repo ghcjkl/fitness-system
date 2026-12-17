@@ -34,18 +34,12 @@ public class AiPlanController {
         return Result.success(aiPlanService.generate(type, remark, userId), "方案生成完成");
     }
 
-    /**
-     * 查询最近一次方案
-     */
     @GetMapping("/latest")
     public Result<AiPlan> latest(@RequestParam String type, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
         return Result.success(aiPlanService.latest(type, userId));
     }
 
-    /**
-     * 查询方案历史
-     */
     @GetMapping("/history")
     public Result<Page<AiPlan>> history(@RequestParam String type,
                                         @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") @Max(value = 100000, message = "页码过大") Long pageNum,

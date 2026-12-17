@@ -1,4 +1,3 @@
--- ========== 9. 食材百科表 food ==========
 CREATE TABLE IF NOT EXISTS `food` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   `name` VARCHAR(50) NOT NULL COMMENT '食物名称',
@@ -18,7 +17,7 @@ CREATE TABLE IF NOT EXISTS `food` (
   KEY `idx_food_category` (`category`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '食材百科';
 
--- ========== 常见食材种子数据（每100g营养值） ==========
+-- 常见食材种子数据（每100g营养值）
 INSERT INTO `food` (`name`, `alias`, `category`, `calorie`, `protein`, `carb`, `fat`, `standard_portion`) VALUES
 ('米饭', '白米饭,大米饭', '谷薯', 116.0, 2.6, 25.9, 0.3, '1碗约150g'),
 ('馒头', '白馒头', '谷薯', 223.0, 7.0, 47.0, 1.1, '1个约100g'),

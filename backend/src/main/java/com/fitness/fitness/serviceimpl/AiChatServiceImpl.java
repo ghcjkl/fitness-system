@@ -67,7 +67,7 @@ public class AiChatServiceImpl implements AiChatService {
                         String answer = answerObj.toString();
                         String conversationId = difyResult.get("conversation_id") == null
                                 ? "" : difyResult.get("conversation_id").toString();
-                        saveChat(userId, dto.getQuestion(), answer, null, conversationId);
+                        saveChat(userId, dto.getQuestion(), answer, null, "dify-chatflow", null, conversationId);
                         Map<String, Object> result = new HashMap<>();
                         result.put("answer", answer);
                         result.put("sources", Collections.emptyList());
@@ -94,13 +94,14 @@ public class AiChatServiceImpl implements AiChatService {
             param.put("history", history);
         }
 
-        // 调用Python AI接口
         Map<String, Object> aiResult = aiHttpUtil.chatAi(param);
         if (aiResult == null || aiResult.get("answer") == null) {
             throw new BusinessException("AI服务返回结果异常");
         }
         String answer = aiResult.get("answer").toString();
-        saveChat(userId, dto.getQuestion(), answer, aiResult.get("sources"), localSessionId);
+        Object engine = aiResult.get("engine");
+        saveChat(userId, dto.getQuestion(), answer, aiResult.get("sources"),
+                engine == null ? null : engine.toString(), aiResult.get("quality"), localSessionId);
 
         Map<String, Object> result = new HashMap<>(aiResult);
         result.put("conversationId", localSessionId);
@@ -141,7 +142,6 @@ public class AiChatServiceImpl implements AiChatService {
         if (recent == null || recent.isEmpty()) {
             return history;
         }
-        // 查询是倒序取的，反转后才是正常对话顺序
         List<AiChat> ordered = new ArrayList<>(recent);
         Collections.reverse(ordered);
         for (AiChat chat : ordered) {
@@ -155,11 +155,13 @@ public class AiChatServiceImpl implements AiChatService {
         return history;
     }
 
-    //拼装一条历史消息
     private Map<String, Object> message(String role, String content) {
         Map<String, Object> item = new HashMap<>();
         item.put("role", role);
-        item.put("content", content);
+        // 与 Python 提示词的单条历史预算一致，历史原文仍保存在数据库。
+        String trimmed = content.strip();
+        item.put("content", trimmed.codePointCount(0, trimmed.length()) <= 600
+                ? trimmed : trimmed.substring(0, trimmed.offsetByCodePoints(0, 599)) + "…");
         return item;
     }
 
@@ -186,14 +188,20 @@ public class AiChatServiceImpl implements AiChatService {
         return latest == null ? "" : latest.getDifyConversationId();
     }
 
-    //保存对话记录（含 RAG 溯源引用和 Dify 会话 ID）。
-    private void saveChat(Long userId, String question, String answer, Object sources, String difyConversationId) {
+    private void saveChat(Long userId, String question, String answer, Object sources,
+                          String engine, Object quality, String difyConversationId) {
         AiChat chat = new AiChat();
         chat.setUserId(userId);
         chat.setQuestion(question);
         chat.setAnswer(answer);
         if (sources != null) {
             chat.setSources(JSONUtil.toJsonStr(sources));
+        }
+        if (engine != null && !engine.isBlank()) {
+            chat.setEngine(engine);
+        }
+        if (quality != null) {
+            chat.setQuality(JSONUtil.toJsonStr(quality));
         }
         if (difyConversationId != null && !difyConversationId.isBlank()) {
             chat.setDifyConversationId(difyConversationId);
@@ -230,7 +238,6 @@ public class AiChatServiceImpl implements AiChatService {
             session.put("messages", new ArrayList<AiChat>());
             sessions.add(session);
         }
-        // 最近活跃的会话排前面
         sessions.sort((a, b) -> ((LocalDateTime) b.get("updateTime")).compareTo((LocalDateTime) a.get("updateTime")));
 
         // 分页参数兜底：页码至少为 1、每页 1~100 条，避免from为负或位移溢出
@@ -256,7 +263,6 @@ public class AiChatServiceImpl implements AiChatService {
         return conversationId == null || conversationId.isBlank() ? "solo-" + chat.getId() : conversationId;
     }
 
-    // 按当前页的会话批量取完整问答，再按会话挂回对应记录
     private void fillMessages(List<Map<String, Object>> records, Long userId) {
         if (records.isEmpty()) {
             return;

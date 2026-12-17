@@ -1,10 +1,5 @@
 # -*- coding: utf-8 -*-
-"""本地 OCR：把体检报告图片识别成文字。
-
-- 使用 rapidocr-onnxruntime（纯 onnx 推理，不需要额外安装系统组件）；
-- 引擎懒加载，未安装依赖或加载失败时给出明确提示，不影响问答等主流程；
-- 结果按行返回，同时拼成 text 供 Java 端写入 medical_report.ocr_text。
-"""
+"""本地 OCR：用 rapidocr-onnxruntime 识别体检报告图片，引擎懒加载、依赖缺失时降级，结果按行返回并拼成 text 供 Java 端写入 medical_report.ocr_text。"""
 import importlib.util
 import logging
 import os

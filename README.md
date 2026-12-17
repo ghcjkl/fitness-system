@@ -24,7 +24,7 @@
 - AI 饮食 / 运动方案生成，支持一键采纳为当日记录
 - 方案历史：按类型分页查看历史方案，可打开完整内容并采纳
 - 方案生成链路：热量与三大营养素计算 → 检索知识 → LLM 生成 → 格式规整与结构校验 → 不合格回退本地模板
-- 健康问答：提交 RabbitMQ 异步任务后前端轮询取结果（未启动 RabbitMQ 时自动降级同步执行，失败自动进入死信队列），支持按会话查看与清空问答历史
+- 健康问答：提交 RabbitMQ 异步任务后前端轮询取结果（未启动 RabbitMQ 时自动降级同步执行，失败自动进入死信队列），支持按会话查看与清空问答历史；回答返回前做引用标注、长度与医疗边界校验，不合规自动重试一次，仍不合规则回退本地模板并标记 engine；engine 与验收结果 quality 一并落库，并在前端消息角标展示
 - RAG 检索链路：MySQL 向量召回（`RAG_RECALL_K`）→ bge-reranker 精排（`RAG_RERANK_K`）→ 拼 Prompt → LLM 生成
 - 体检报告上传（仅 JPG / PNG，≤10MB）、OCR 识别、AI 解读与解读历史留档；报告存放在独立目录，不支持静态直链
 - 多轮会话（Dify Chatflow 可选，调用失败自动回退本地 RAG）
@@ -61,13 +61,14 @@ fitness-system/
 │   │   ├── util/                  # AiHttpUtil、DifyClient、JwtUtil、ExcelExportUtil 等
 │   │   └── vo/                    # 响应对象
 │   ├── src/main/resources/application.yml
-│   └── sql/                       # 数据库脚本（step1 ~ step15）
+│   └── sql/                       # 数据库脚本（step1 ~ step16）
 ├── frontend/                      # Vue 3 前端（开发端口 5173）
 │   └── src/
 │       ├── api/                   # 接口封装
+│       ├── components/            # 健康问答、方案侧栏等业务组件
 │       ├── layout/                # 主框架布局
 │       ├── router/
-│       ├── utils/                 # request、时间格式化等
+│       ├── utils/                 # request、时间格式化、引擎角标等
 │       └── views/                 # 页面
 ├── scripts/                       # 辅助脚本（sync-ai.ps1 同步 AI 源码）
 └── ai/                            # Python AI 服务（端口 8000）
@@ -83,9 +84,18 @@ fitness-system/
     │   ├── prompt_loader.py       # 读取 prompts 下的模板
     │   ├── prompts/               # 问答与方案 Prompt 模板（6 个 txt）
     │   ├── llm.py                 # OpenAI 兼容接口调用
-    │   └── db.py                  # MySQL 知识库读写与建表
+    │   ├── db.py                  # MySQL 知识库读写与建表
+    │   ├── auth.py                # RAG 接口令牌校验
+    │   ├── qa_guard.py            # 问答输出验收：长度、引用、医疗边界
+    │   ├── qa_params.py           # 问答字数与出处倍率参数表
+    │   ├── qa_metrics.py          # 问答链路计数（GET /metrics/qa）
+    │   ├── retrieval_params.py    # 召回权重、关键词门槛、最低分
+    │   ├── training_params.py     # MET、热量估算与训练参数
+    │   ├── nutrition.py           # 热量与三大营养素计算
+    │   └── plan_schema.py         # 方案 JSON 结构校验
+    ├── tests/                     # 单元测试与在线检索评测
     ├── data/
-    │   ├── vector_index.*         # 静态向量索引缓存（可由代码重建）
+    │   ├── vector_index.*         # 本地向量索引缓存（自动重建，不入库）
     │   └── knowledge/             # 上传的原始文档（不入库）
     └── models/                    # 本地模型（不入库，见下方说明）
 ```
@@ -121,6 +131,7 @@ step12_news.sql
 step13_ai_plan_struct.sql  -- AI 方案结构化字段 plan_json
 step14_friend_report.sql   -- 好友关系、好友申请、私聊消息、报告解读历史
 step15_ai_task.sql         -- AI 异步问答任务表
+step16_ai_engine_quality.sql -- 问答引擎/验收结果与方案引擎字段
 ```
 
 ### 2. 启动后端
@@ -161,8 +172,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 > OCR 使用 `rapidocr-onnxruntime`，识别模型随 pip 包提供，无需额外下载；当前只识别图片，PDF 报告需先转成图片。
 
 > **代码同步**：`ai/` 是本地 AI 开发目录的代码副本。改完 AI 代码后在仓库根目录执行
-> `powershell -ExecutionPolicy Bypass -File scripts\sync-ai.ps1` 同步 `app/` 与 `requirements.txt`，
-> 避免手工复制导致两份代码不一致；`.env`、`data/`、`models/` 不会被同步。
+> `powershell -ExecutionPolicy Bypass -File scripts\sync-ai.ps1` 同步 `app/`、`tests/` 与 `requirements.txt`，
+> 避免手工复制导致两份代码不一致；`.env`、`data/`、`models/`、`__pycache__` 不会被同步。
 
 ### 4. 启动前端
 
@@ -199,12 +210,30 @@ npm run dev
 
 | 依赖 | 不可用时的行为 |
 |---|---|
-| MySQL 知识库 | 回退内置静态知识，再回退关键词检索 |
+| MySQL 知识库 | 向量不可用时回退关键词检索；关键词兜底需标题命中或至少 2 个查询二元组，仍无命中返回空来源并标记 `no-evidence` |
 | bge-reranker | 跳过精排，保留原始召回顺序 |
 | 大模型（LLM） | 使用模板生成回答，返回 `engine=template-rag-v1` |
 | RabbitMQ | 异步问答接口降级为同步执行 |
 | Dify | 回退本地 RAG |
 | OCR 依赖或引擎 | 报告仍可归档，状态标记为 `FAILED`，可稍后重试识别；OCR 仅支持图片，PDF 在上传阶段即被拒绝，需先转成图片 |
+
+> 问答验收计数：`GET /metrics/qa` 返回 answers / llm_ok / retried / retry_ok / guard_rejected / template_fallback / no_evidence，进程内累计，重启清零。
+
+## 测试与评测
+
+```bash
+# 后端单元测试
+cd backend && mvnw.cmd test
+
+# AI 服务单元测试
+python -m unittest discover -s ai/tests
+
+# 在线检索评测（需 MySQL 与向量模型可用），结果追加到 ai/tests/retrieval_history.jsonl
+python ai/tests/eval_retrieval.py
+
+# 前端构建
+cd frontend && npm run build
+```
 
 ## 说明
 

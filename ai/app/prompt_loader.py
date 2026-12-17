@@ -1,9 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Prompt 模板加载。
-
-模板统一放在 app/prompts/*.txt，业务代码只负责填充变量，
-改文案不用动 Python 代码；模板不缓存，改完直接生效。
-"""
+"""Prompt 模板加载：模板放在 app/prompts/*.txt，不缓存，改文案无需改 Python 代码。"""
 import os
 
 PROMPT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prompts")

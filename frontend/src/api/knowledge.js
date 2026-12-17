@@ -1,8 +1,6 @@
 import request from './request'
 
-/**
- * 上传知识文档，后端自动解析、切块并向量化
- */
+// 后端会同步完成解析、切块与向量化，故放宽超时
 export function uploadKnowledge(file, title) {
   const form = new FormData()
   form.append('file', file)
@@ -10,23 +8,15 @@ export function uploadKnowledge(file, title) {
   return request.post('/ai/knowledge/upload', form, { timeout: 120000 })
 }
 
-/**
- * 分页查询知识库文档
- */
 export function knowledgeDocuments(params) {
   return request.get('/ai/knowledge/documents', { params })
 }
 
-/**
- * 查看某文档的切块
- */
 export function knowledgeChunks(id) {
   return request.get(`/ai/knowledge/documents/${id}/chunks`)
 }
 
-/**
- * 删除文档及其切块
- */
+// 同时删除该文档已向量化的切块
 export function deleteKnowledge(id) {
   return request.delete(`/ai/knowledge/documents/${id}`)
 }

@@ -11,7 +11,6 @@
       </div>
     </template>
 
-    <!-- 区间概览指标 -->
     <div class="kpi-grid">
       <div v-for="card in kpiCards" :key="card.label" class="kpi-item">
         <span class="kpi-label">{{ card.label }}</span>

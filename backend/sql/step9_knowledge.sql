@@ -1,4 +1,3 @@
--- step9: RAG 知识库文档表与向量块表
 -- 说明：Python 服务启动时也会自动建表（CREATE TABLE IF NOT EXISTS），本脚本用于手动初始化与备份。
 
 CREATE TABLE IF NOT EXISTS kb_document (

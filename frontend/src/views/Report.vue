@@ -72,14 +72,14 @@
             <div class="file-meta">
               <span>{{ item.reportDate || formatTime(item.createTime) }}</span>
               <em>{{ formatSize(item.fileSize) }}</em>
-              <em class="ocr-state" :class="{ done: item.ocrText }">{{ item.ocrText ? '已识别' : '未识别' }}</em>
+              <em class="ocr-state" :class="{ done: item.ocrText, failed: item.status === 'FAILED' }">{{ ocrStatus(item) }}</em>
             </div>
           </div>
           <div class="file-actions">
             <button type="button" title="OCR 识别" :disabled="recognizingId === item.id"
               @click="handleRecognize(item)">
               <app-icon name="ai" :size="17" />
-              <span>{{ recognizingId === item.id ? '识别中' : '识别文字' }}</span>
+              <span>{{ recognizingId === item.id ? '识别中' : item.status === 'FAILED' ? '重试识别' : '识别文字' }}</span>
             </button>
             <button type="button" title="预览" @click="openPreview(item)">
               <app-icon name="eye" :size="17" />
@@ -256,7 +256,8 @@ const handleUpload = async () => {
   try {
     const res = await uploadReport(selected.value, reportDate.value)
     const report = res.data || {}
-    ElMessage.success(report.ocrText ? '报告上传并识别成功' : (res.msg || '报告上传成功'))
+    if (report.status === 'FAILED') ElMessage.warning('报告已归档，文字识别失败，可在列表重试')
+    else ElMessage.success(report.ocrText ? '报告上传并识别成功' : (res.msg || '报告已归档'))
     selected.value = null
     reportDate.value = ''
     await load()
@@ -265,6 +266,13 @@ const handleUpload = async () => {
   } finally {
     uploading.value = false
   }
+}
+
+const ocrStatus = (item) => {
+  if (item.status === 'FAILED') return '识别失败'
+  if (item.ocrText) return '已识别'
+  if (item.status === 'DONE') return '未识别到文字'
+  return '未识别'
 }
 
 const handleRecognize = async (item) => {
@@ -280,6 +288,7 @@ const handleRecognize = async (item) => {
     else ElMessage.warning('识别完成，但未识别到文字')
   } catch (e) {
     ElMessage.error(e.message || '识别失败')
+    await load()
   } finally {
     recognizingId.value = null
   }
@@ -676,6 +685,11 @@ onBeforeUnmount(revokePreview)
 .file-meta em.ocr-state.done {
   color: var(--brand);
   background: var(--mint);
+}
+
+.file-meta em.ocr-state.failed {
+  color: #943d29;
+  background: #fbede7;
 }
 
 .file-actions {

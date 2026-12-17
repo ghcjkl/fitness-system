@@ -17,7 +17,6 @@ public class HealthHistory {
     private Double weight;
     // 体脂率(%)
     private Double bodyFat;
-    // 记录日期
     private LocalDate recordDate;
     private LocalDateTime createTime;
 }

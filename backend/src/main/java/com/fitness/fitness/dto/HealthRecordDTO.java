@@ -42,15 +42,12 @@ public class HealthRecordDTO {
     @Size(max = 255, message = "运动目标不能超过 255 字")
     private String target;
 
-    // 饮食禁忌
     @Size(max = 255, message = "饮食禁忌不能超过 255 字")
     private String dietAvoid;
 
-    // 过敏食材
     @Size(max = 255, message = "过敏食材不能超过 255 字")
     private String allergy;
 
-    // 运动旧伤
     @Size(max = 255, message = "运动旧伤不能超过 255 字")
     private String oldInjury;
 }

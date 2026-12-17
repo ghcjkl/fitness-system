@@ -1,11 +1,5 @@
 # -*- coding: utf-8 -*-
-"""本地健康知识库（最小可用版 RAG 的检索语料）。
-
-每条包含 id / title / tags / content：
-- tags 用于关键词召回打分
-- content 会作为回答中的依据片段
-后续接入向量库时，可保持该结构不变，只替换检索实现。
-"""
+"""本地健康知识库语料：每条含 id/title/tags/content，tags 参与关键词召回，content 作为回答引用依据。"""
 
 KNOWLEDGE = [
     {

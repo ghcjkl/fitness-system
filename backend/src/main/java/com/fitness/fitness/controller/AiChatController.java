@@ -26,9 +26,7 @@ public class AiChatController {
     @Autowired
     private AiTaskService aiTaskService;
 
-    /**
-     * 发起AI问答，调用Python后端生成饮食运动方案
-     */
+    /** 调用 Python 后端生成饮食运动方案 */
     @PostMapping("/chat")
     public Result<Map<String, Object>> chat(@Valid @RequestBody AiChatDTO dto, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -67,9 +65,6 @@ public class AiChatController {
         return Result.success(page);
     }
 
-    /**
-     * 批量删除整段对话
-     */
     @DeleteMapping("/history/session")
     public Result<Void> deleteSessions(@RequestBody List<String> sessionIds, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -77,9 +72,6 @@ public class AiChatController {
         return Result.success(null, "删除成功");
     }
 
-    /**
-     * 清空当前用户的全部问答历史
-     */
     @DeleteMapping("/history/all")
     public Result<Void> clearHistory(HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");

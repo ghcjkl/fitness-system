@@ -28,7 +28,6 @@ public class DietServiceImpl implements DietService {
     private final HealthRecordMapper healthRecordMapper;
     private final FoodMapper foodMapper;
 
-    // 构造器注入，消除黄色警告，无需@Autowired
     public DietServiceImpl(DietMapper dietMapper, HealthRecordMapper healthRecordMapper, FoodMapper foodMapper) {
         this.dietMapper = dietMapper;
         this.healthRecordMapper = healthRecordMapper;
@@ -63,7 +62,6 @@ public class DietServiceImpl implements DietService {
     @Override
     public void removeByIdAndUserId(Long id, Long userId) {
         Diet diet = dietMapper.selectById(id);
-        // 先判空，避免空指针
         if (diet == null) {
             throw new BusinessException("该饮食记录不存在");
         }

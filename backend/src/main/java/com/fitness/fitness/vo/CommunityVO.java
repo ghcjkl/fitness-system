@@ -11,7 +11,6 @@ public class CommunityVO extends Community {
     private String nickname;
     // 发布者头像
     private String avatar;
-    // 评论数
     private Integer commentCount;
     // 当前登录用户是否已点赞
     private Boolean liked;

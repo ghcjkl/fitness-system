@@ -1,7 +1,7 @@
 import request from './request'
 
 export const getRandomNews = (limit = 4) => request.get('/news/random', { params: { limit } })
-export const getPublicNewsPage = (params) => request.get('/news/page', { params })
+export const getPublicNewsPage = (params, signal) => request.get('/news/page', { params, signal })
 
 export const getNewsPage = (params) => request.get('/admin/news/page', { params })
 export const createNews = (data) => request.post('/admin/news', data)

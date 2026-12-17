@@ -15,12 +15,13 @@ public class AiPlan {
     private Long userId;
     // 方案类型：DIET饮食 / SPORT运动
     private String planType;
-    // 方案内容
     private String content;
     // 结构化方案（JSON）：Python 返回的 plan 字段，采纳时直接按结构写记录
     private String planJson;
     // RAG溯源引用（JSON字符串）
     private String sources;
+    // 方案引擎：llm-json-v1 / template-plan-v1
+    private String engine;
     private LocalDateTime createTime;
     // 今天是否已采纳（非表字段）
     @TableField(exist = false)

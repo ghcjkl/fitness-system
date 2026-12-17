@@ -138,7 +138,6 @@ const router = useRouter()
 const info = ref({})
 const isAdmin = ref(false)
 const avatarError = ref(false)
-// 手机端「全部功能」面板
 const menuOpen = ref(false)
 // 朋友未读提示：未读私信 + 待处理好友申请
 const friendBadge = ref(0)
@@ -560,7 +559,6 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-/* 手机端「全部功能」面板 */
 .mobile-menu {
   position: fixed;
   inset: 0;

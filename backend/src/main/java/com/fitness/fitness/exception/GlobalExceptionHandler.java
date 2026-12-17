@@ -13,13 +13,10 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.stream.Collectors;
 
-// 全局统一异常拦截
-
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    // 自定义业务异常
     @ExceptionHandler(BusinessException.class)
     public Result<?> handleBusinessException(BusinessException e) {
         return Result.fail(e.getCode(), e.getMessage());

@@ -289,7 +289,6 @@ const handleDelete = async (id) => {
   }
 }
 
-/* 热量换算 */
 const calcVisible = ref(false)
 const calcForm = reactive({ activity: '', minutes: 30 })
 const calcResult = ref(null)

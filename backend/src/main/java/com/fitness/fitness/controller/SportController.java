@@ -32,9 +32,6 @@ public class SportController {
     @Autowired
     private SportService sportService;
 
-    /**
-     * 新增运动记录
-     */
     @PostMapping("/add")
     public Result<Void> add(@Valid @RequestBody SportDTO dto, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -42,9 +39,6 @@ public class SportController {
         return Result.success(null, "运动记录添加成功");
     }
 
-    /**
-     * 分页查询运动记录
-     */
     @GetMapping("/page")
     public Result<Page<Sport>> page(@RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") @Max(value = 100000, message = "页码过大") Long pageNum,
                                     @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1") @Max(value = 100, message = "每页条数不能超过 100") Long pageSize,
@@ -54,17 +48,11 @@ public class SportController {
         return Result.success(page);
     }
 
-    /**
-     * 支持的运动项目及 MET 值
-     */
     @GetMapping("/met-list")
     public Result<List<MetVO>> metList() {
         return Result.success(sportService.metList());
     }
 
-    /**
-     * 按 MET 公式计算消耗热量
-     */
     @GetMapping("/calorie")
     public Result<CalorieCalcVO> calorie(@RequestParam String activity,
                                          @RequestParam Integer minutes,
@@ -82,9 +70,6 @@ public class SportController {
         return Result.success(sportService.streak(userId));
     }
 
-    /**
-     * 导出某月运动记录 Excel
-     */
     @GetMapping("/export")
     public void export(@RequestParam(required = false) String month,
                        HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -121,9 +106,6 @@ public class SportController {
         ExcelExportUtil.write(response, "运动记录_" + ym + ".xlsx", "运动记录", head, rows);
     }
 
-    /**
-     * 删除运动记录
-     */
     @DeleteMapping("/delete/{id}")
     public Result<Void> delete(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");

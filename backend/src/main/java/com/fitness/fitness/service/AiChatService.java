@@ -14,6 +14,5 @@ public interface AiChatService {
     //批量删除整段对话：sessionId 为 Dify 会话 ID，单轮记录为 solo-{id}
     void deleteSessions(List<String> sessionIds, Long userId);
 
-    //清空该用户的全部问答历史
     void clearHistory(Long userId);
 }

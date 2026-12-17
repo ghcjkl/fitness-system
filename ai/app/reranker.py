@@ -1,10 +1,5 @@
 # -*- coding: utf-8 -*-
-"""CrossEncoder 精排：对召回候选做二次相关性打分。
-
-流程：向量/关键词召回 RAG_RECALL_K 条 → bge-reranker 打分 → 保留 RAG_RERANK_K 条。
-模型默认使用本地 models/bge-reranker-base；未下载或加载失败时自动退回原始排序，
-不影响问答链路可用性。
-"""
+"""CrossEncoder 精排：对召回候选二次打分，模型缺失或加载失败时退回原始排序，不影响问答可用性。"""
 import logging
 import os
 import threading

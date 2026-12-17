@@ -65,20 +65,12 @@ public class UploadFileUtil {
         return relativeDir + "/" + fileName;
     }
 
-    /**
-     * 上传图片文件
-     * @param file 前端上传文件
-     * @return 文件访问路径
-     */
     public String uploadImg(MultipartFile file) throws IOException {
         // 按日期分文件夹存储
         String dateDir = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         return "/upload/" + upload(file, dateDir, IMAGE_TYPES, MAX_IMAGE_SIZE);
     }
 
-    /**
-     * 把相对路径还原为上传根目录下的磁盘文件。
-     */
     public File resolve(String relativePath) {
         return resolve(basePath, relativePath);
     }

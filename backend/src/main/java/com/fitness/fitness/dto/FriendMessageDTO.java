@@ -4,7 +4,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
-// 发送好友私聊消息
 @Data
 public class FriendMessageDTO {
     @NotNull(message = "接收人不能为空")

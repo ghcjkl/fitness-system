@@ -1,12 +1,9 @@
-// 统一的时间格式化工具，避免各页面重复实现
-
-// 绝对时间：后端返回 ISO 字符串，展示为 yyyy-MM-dd HH:mm
+// 后端返回 ISO 字符串，展示为 yyyy-MM-dd HH:mm
 export const formatTime = (value) => {
   if (!value) return ''
   return String(value).replace('T', ' ').slice(0, 16)
 }
 
-// 绝对日期：仅保留年月日
 export const formatDate = (value) => {
   if (!value) return ''
   return String(value).replace('T', ' ').slice(0, 10)
@@ -28,3 +25,46 @@ export const formatRelativeTime = (value) => {
   const pad = (n) => String(n).padStart(2, '0')
   return `${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
+
+// 引擎角标：区分模型生成、模板生成、无资料拒答和 Dify 通道
+const ENGINE_LABELS = {
+  'llm-rag-v1': '模型生成',
+  'llm-json-v1': '模型生成',
+  'template-rag-v1': '模板生成',
+  'template-plan-v1': '模板生成',
+  'no-evidence': '无资料未作答',
+  'dify-chatflow': 'Dify'
+}
+
+export const engineLabel = (engine) => ENGINE_LABELS[engine] || ''
+
+// 解析后端存库的 quality：返回对象或 null
+const qualityOf = (quality) => {
+  if (!quality) return null
+  if (typeof quality === 'object') return quality
+  try {
+    return JSON.parse(quality)
+  } catch (e) {
+    return null
+  }
+}
+
+// 角标悬浮提示：说明本次输出的来源与验收情况
+export const engineHint = (engine, quality) => {
+  const label = engineLabel(engine)
+  if (!label) return ''
+  const q = qualityOf(quality)
+  const parts = [label]
+  if (q) {
+    if (q.fallback) parts.push(`已降级：${q.fallback}`)
+    if (q.retried) parts.push('失败后重试过 1 次')
+    if (Array.isArray(q.repaired) && q.repaired.length) {
+      parts.push(`自动修复：${q.repaired.join('、')}`)
+    }
+    if (q.ok === false && Array.isArray(q.reasons) && q.reasons.length) {
+      parts.push(`未通过：${q.reasons.join('、')}`)
+    }
+  }
+  return parts.join(' · ')
+}
+

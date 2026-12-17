@@ -122,7 +122,6 @@ a {
   border-radius: 12px;
 }
 
-/* 统一的卡片与表单观感 */
 .el-card {
   border: 1px solid var(--line);
   border-radius: 14px;

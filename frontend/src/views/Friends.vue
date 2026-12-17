@@ -77,9 +77,8 @@
     </section>
     </div>
 
-    <!-- 私聊抽屉 -->
     <el-drawer v-model="chatOpen" :size="chatDrawerSize" :with-header="false"
-      class="chat-drawer" @closed="closeChat">
+      class="chat-drawer">
       <div class="chat-wrap">
         <header class="chat-header">
           <el-avatar :size="42" :src="chatUser?.avatar || ''" class="chat-header-avatar">
@@ -127,7 +126,6 @@
       </div>
     </el-drawer>
 
-    <!-- 好友申请弹窗 -->
     <el-dialog v-model="applyDialogVisible" title="好友申请" width="440px" append-to-body>
       <div class="apply-list">
         <div v-for="r in applyList" :key="r.id" class="apply-item">
@@ -146,7 +144,7 @@
 </template>
 
 <script setup>
-import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getUserInfo } from '../api/user'
 import { searchFriendUsers, applyFriend, friendRequests, friendRequestCount,
@@ -176,6 +174,7 @@ const sendingImage = ref(false)
 const chatBodyRef = ref(null)
 const chatDrawerSize = ref('520px')
 let chatTimer = null
+let activeChat = null
 
 // 通知外层导航刷新朋友未读角标
 const notifyBadge = () => window.dispatchEvent(new Event('friend-badge-refresh'))
@@ -271,6 +270,9 @@ const removeFriend = async (item) => {
 }
 
 const openChat = async (friend) => {
+  closeChat()
+  const session = { userId: friend.userId, lastId: 0 }
+  activeChat = session
   chatUser.value = friend
   chatDrawerSize.value = window.innerWidth < 640 ? '100%' : '520px'
   chatMessages.value = []
@@ -278,47 +280,52 @@ const openChat = async (friend) => {
   chatOpen.value = true
   chatLoading.value = true
   try {
-    const res = await friendMessages({ friendId: friend.userId, lastId: 0 })
-    chatMessages.value = res.data || []
-    scrollChatToBottom()
-    await markChatRead()
+    await refreshChat(session)
   } catch (e) {
-    ElMessage.error(e.message || '聊天记录加载失败')
+    if (isActiveChat(session)) ElMessage.error(e.message || '聊天记录加载失败')
   } finally {
-    chatLoading.value = false
+    if (isActiveChat(session)) {
+      chatLoading.value = false
+      scheduleChatPoll(session)
+    }
   }
-  startChatPolling()
 }
 
 const closeChat = () => {
-  stopChatPolling()
+  activeChat = null
+  clearTimeout(chatTimer)
   chatUser.value = null
   chatMessages.value = []
   chatInput.value = ''
+  chatLoading.value = false
+  sending.value = false
+  sendingImage.value = false
 }
 
-const startChatPolling = () => {
-  stopChatPolling()
-  chatTimer = setInterval(async () => {
-    if (!chatOpen.value || !chatUser.value) return
-    const last = chatMessages.value.length ? chatMessages.value[chatMessages.value.length - 1].id : 0
+const isActiveChat = (session) => session && activeChat === session && chatOpen.value
+
+const refreshChat = async (session) => {
+  const res = await friendMessages({ friendId: session.userId, lastId: session.lastId })
+  if (!isActiveChat(session)) return
+  const list = res.data || []
+  if (!list.length) return
+  session.lastId = list.at(-1).id
+  appendMessages(list)
+  scrollChatToBottom()
+  await markChatRead(session)
+}
+
+const scheduleChatPoll = (session) => {
+  chatTimer = setTimeout(async () => {
+    if (!isActiveChat(session)) return
     try {
-      const res = await friendMessages({ friendId: chatUser.value.userId, lastId: last })
-      const list = res.data || []
-      if (list.length) {
-        appendMessages(list)
-        scrollChatToBottom()
-        markChatRead()
-      }
-    } catch (e) { /* 轮询失败等下一轮 */ }
+      await refreshChat(session)
+    } catch {
+      // 轮询失败等下一轮。
+    } finally {
+      if (isActiveChat(session)) scheduleChatPoll(session)
+    }
   }, 2500)
-}
-
-const stopChatPolling = () => {
-  if (chatTimer) {
-    clearInterval(chatTimer)
-    chatTimer = null
-  }
 }
 
 const appendMessages = (list) => {
@@ -326,6 +333,7 @@ const appendMessages = (list) => {
   list.forEach(m => {
     if (!ids.has(m.id)) chatMessages.value.push(m)
   })
+  chatMessages.value.sort((a, b) => a.id - b.id)
 }
 
 const appendMessage = (msg) => {
@@ -341,48 +349,53 @@ const scrollChatToBottom = () => {
   })
 }
 
-const markChatRead = async () => {
-  if (!chatUser.value) return
+const markChatRead = async (session) => {
+  if (!isActiveChat(session)) return
   try {
-    await readFriendMessages(chatUser.value.userId)
+    await readFriendMessages(session.userId)
   } catch (e) {
     return
   }
-  const target = friendListData.value.find(f => f.userId === chatUser.value.userId)
+  if (!isActiveChat(session)) return
+  const target = friendListData.value.find(f => f.userId === session.userId)
   if (target) target.unreadCount = 0
   notifyBadge()
 }
 
 const sendChatText = async () => {
   const text = chatInput.value.trim()
-  if (!text || !chatUser.value || sending.value) return
+  const session = activeChat
+  if (!text || !isActiveChat(session) || sending.value) return
   sending.value = true
   try {
-    const res = await sendFriendMessage({ toUserId: chatUser.value.userId, type: 'text', content: text })
-    appendMessage(res.data)
-    chatInput.value = ''
+    const res = await sendFriendMessage({ toUserId: session.userId, type: 'text', content: text })
+    if (isActiveChat(session)) {
+      appendMessage(res.data)
+      if (chatInput.value.trim() === text) chatInput.value = ''
+    }
     loadFriendData()
   } catch (e) {
-    ElMessage.error(e.message || '发送失败')
+    if (isActiveChat(session)) ElMessage.error(e.message || '发送失败')
   } finally {
-    sending.value = false
+    if (isActiveChat(session)) sending.value = false
   }
 }
 
 const sendChatImage = async (file) => {
-  if (!file.raw || !chatUser.value || sendingImage.value) return
+  const session = activeChat
+  if (!file.raw || !isActiveChat(session) || sendingImage.value) return
   if (file.raw.type && !file.raw.type.startsWith('image/')) {
     return ElMessage.warning('只能发送图片文件')
   }
   sendingImage.value = true
   try {
-    const res = await sendFriendImage(chatUser.value.userId, file.raw)
-    appendMessage(res.data)
+    const res = await sendFriendImage(session.userId, file.raw)
+    if (isActiveChat(session)) appendMessage(res.data)
     loadFriendData()
   } catch (e) {
-    ElMessage.error(e.message || '图片发送失败')
+    if (isActiveChat(session)) ElMessage.error(e.message || '图片发送失败')
   } finally {
-    sendingImage.value = false
+    if (isActiveChat(session)) sendingImage.value = false
   }
 }
 
@@ -397,7 +410,8 @@ onMounted(async () => {
   refreshApplyCount()
 })
 
-onBeforeUnmount(stopChatPolling)
+watch(chatOpen, (open) => { if (!open) closeChat() }, { flush: 'sync' })
+onBeforeUnmount(closeChat)
 </script>
 
 <style scoped>
@@ -610,7 +624,6 @@ onBeforeUnmount(stopChatPolling)
   font-weight: 600;
 }
 
-/* 聊天抽屉 */
 .chat-drawer :deep(.el-drawer__body) { padding: 0; overflow: hidden; }
 .chat-wrap { display: flex; flex-direction: column; height: 100%; }
 .chat-body {
@@ -697,7 +710,6 @@ onBeforeUnmount(stopChatPolling)
 .chat-input :deep(.el-textarea__inner:focus) { border-color: #93b59a; }
 .chat-send { min-width: 64px; min-height: 40px; border-radius: 8px; }
 
-/* 好友申请弹窗 */
 .apply-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
 .apply-item { display: flex; align-items: center; gap: 10px; padding: 8px 4px; }
 .apply-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

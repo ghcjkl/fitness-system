@@ -13,9 +13,7 @@ import java.time.LocalDateTime;
 public class Friend {
     @TableId(type = IdType.AUTO)
     private Long id;
-    // 用户ID
     private Long userId;
-    // 好友用户ID
     private Long friendId;
     private LocalDateTime createTime;
 }

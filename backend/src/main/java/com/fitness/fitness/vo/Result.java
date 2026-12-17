@@ -10,12 +10,9 @@ import lombok.Data;
 public class Result<T> {
     // 响应码：200成功，500业务异常，401未登录
     private Integer code;
-    // 响应提示信息
     private String msg;
-    // 返回业务数据
     private T data;
 
-    // ---------------------- 成功静态方法 ----------------------
     public static <T> Result<T> success() {
         Result<T> result = new Result<>();
         result.setCode(200);
@@ -39,7 +36,6 @@ public class Result<T> {
         return result;
     }
 
-    // ---------------------- 失败静态方法 ----------------------
     public static <T> Result<T> fail(String msg) {
         Result<T> result = new Result<>();
         result.setCode(500);
@@ -54,7 +50,6 @@ public class Result<T> {
         return result;
     }
 
-    // 未登录专用返回
     public static <T> Result<T> unLogin() {
         Result<T> result = new Result<>();
         result.setCode(401);

@@ -87,6 +87,11 @@ public class AiPlanServiceImpl implements AiPlanService {
         if (sources != null) {
             plan.setSources(JSONUtil.toJsonStr(sources));
         }
+        // 记录方案由大模型还是模板生成，前端据此展示角标
+        Object engine = aiResult.get("engine");
+        if (engine != null && !engine.toString().isBlank()) {
+            plan.setEngine(engine.toString());
+        }
         plan.setCreateTime(LocalDateTime.now());
         aiPlanMapper.insert(plan);
 
@@ -254,7 +259,6 @@ public class AiPlanServiceImpl implements AiPlanService {
         return null;
     }
 
-    //读取结构化方案：老方案没有 plan_json 或内容损坏时提示重新生成
     private JSONObject parsePlanJson(AiPlan plan) {
         String json = plan.getPlanJson();
         if (json != null && !json.isBlank()) {

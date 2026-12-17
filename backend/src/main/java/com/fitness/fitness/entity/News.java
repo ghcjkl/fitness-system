@@ -12,15 +12,12 @@ import java.time.LocalDateTime;
 public class News {
     @TableId(type = IdType.AUTO)
     private Long id;
-    // 标题
     private String title;
-    // 列表摘要
     private String summary;
     // 正文，支持换行
     private String content;
     // 封面图相对路径
     private String cover;
-    // 来源
     private String source;
     // 状态：1已发布 0已下架
     private Integer status;

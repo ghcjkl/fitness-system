@@ -12,11 +12,9 @@ public class Community {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long userId;
-    // 动态内容
     private String content;
     // 图片路径，逗号分隔多张
     private String imgUrl;
-    // 点赞数
     private Integer likeCount;
     private LocalDateTime createTime;
 }

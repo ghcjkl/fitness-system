@@ -29,7 +29,6 @@ public class DietDTO {
     private Double carb;
     // 脂肪(克)
     private Double fat;
-    // 餐食照片地址
     private String imageUrl;
 
     private LocalDate recordDate;

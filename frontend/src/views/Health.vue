@@ -1,6 +1,5 @@
 <template>
   <div class="health-page">
-    <!-- 身体概览 -->
     <section class="profile-hero">
       <div class="ring">
         <svg viewBox="0 0 120 120" class="ring-svg" aria-hidden="true">
@@ -61,7 +60,6 @@
       </div>
     </section>
 
-    <!-- 档案表单 -->
     <div class="panel-grid">
       <div class="panel-col">
         <section class="panel" ref="basicPanel">
@@ -213,7 +211,6 @@
       </div>
     </div>
 
-    <!-- 保存 -->
     <div class="save-bar">
       <div class="save-note">
         <app-icon name="refresh" :size="15" />
@@ -386,7 +383,6 @@ onMounted(load)
   gap: 16px;
 }
 
-/* 身体概览 */
 .profile-hero {
   position: relative;
   overflow: hidden;
@@ -605,7 +601,6 @@ onMounted(load)
   color: rgba(244, 248, 238, 0.42);
 }
 
-/* 分段面板 */
 .panel-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
@@ -754,7 +749,6 @@ onMounted(load)
   box-shadow: 0 6px 14px rgba(31, 92, 69, 0.2);
 }
 
-/* 目标选择 */
 .target-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -835,7 +829,6 @@ onMounted(load)
   color: var(--sage);
 }
 
-/* 档案完善度 */
 .complete-body {
   display: flex;
   align-items: center;
@@ -970,7 +963,6 @@ onMounted(load)
   margin-top: auto;
 }
 
-/* 保存栏 */
 .save-bar {
   position: sticky;
   bottom: 14px;

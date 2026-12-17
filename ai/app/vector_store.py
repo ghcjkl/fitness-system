@@ -1,20 +1,13 @@
 # -*- coding: utf-8 -*-
-"""向量检索：知识块载入 + 本地 bge 编码 + numpy 余弦相似度。
-
-设计要点：
-- 知识块优先来自 MySQL（kb_chunk），数据库不可用或为空时退回 knowledge.py；
-- 已存向量直接解码使用，缺失向量才调用模型编码并回写数据库；
-- 索引落盘到 data/vector_index.npy + data/vector_index.json，签名变化自动重建；
-- 模型不可用时 search() 返回 None，由上层 rag.py 降级为关键词检索。
-"""
+"""向量检索：知识块载入 + 本地 bge 编码 + numpy 余弦相似度；模型不可用时 search() 返回 None，由 rag.py 降级为关键词检索。"""
 import hashlib
 import json
 import logging
 import os
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
-from . import db
+from . import db, retrieval_params
 from .ingest import split_text
 from .knowledge import KNOWLEDGE
 
@@ -23,7 +16,7 @@ logger = logging.getLogger("fitness_ai.vector")
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_DIR = os.getenv("EMBED_MODEL_PATH") or os.path.join(BASE_DIR, "models", "bge-small-zh-v1.5")
 INDEX_DIR = os.getenv("RAG_INDEX_DIR") or os.path.join(BASE_DIR, "data")
-MIN_SCORE = float(os.getenv("RAG_MIN_SCORE") or 0.30)
+MIN_SCORE = float(os.getenv("RAG_MIN_SCORE") or retrieval_params.DEFAULT_MIN_SCORE)
 
 _model = None
 _model_failed = False
@@ -272,8 +265,19 @@ def search(query: str, top_k: int = 4) -> Optional[List[Dict[str, Any]]]:
         return None
 
 
+def keyword_score(grams: Iterable[str], query: str, title: str, body: str) -> float:
+    matched = {gram for gram in grams if gram in body}
+    title_match = bool(title) and title in query
+    if len(matched) < retrieval_params.KEYWORD_MIN_GRAMS and not title_match:
+        return 0.0
+    score = len(matched) * retrieval_params.KEYWORD_GRAM_WEIGHT
+    if title_match:
+        score += retrieval_params.KEYWORD_TITLE_BONUS
+    return score
+
+
 def keyword_hits(text: str, top_k: int = 4) -> Optional[List[Dict[str, Any]]]:
-    """关键词兜底：标题命中加权 + 查询二元组覆盖率。"""
+    """关键词兜底：标题命中，或至少命中 KEYWORD_MIN_GRAMS 个查询二元组。"""
     query = (text or "").strip().lower()
     if not query:
         return None
@@ -289,9 +293,7 @@ def keyword_hits(text: str, top_k: int = 4) -> Optional[List[Dict[str, Any]]]:
     for chunk in chunks:
         title = (chunk.get("title") or "").lower()
         body = title + chunk["text"].lower()
-        score = sum(0.5 for gram in grams if gram in body)
-        if title and title in query:
-            score += 3
+        score = keyword_score(grams, query, title, body)
         if score > 0:
             scored.append((score, chunk))
     if not scored:

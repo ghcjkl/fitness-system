@@ -104,7 +104,7 @@
           <div class="news-main">
             <strong class="news-title">{{ item.title }}</strong>
             <p class="news-summary">{{ item.summary }}</p>
-            <span class="news-meta">{{ item.source }} · {{ formatNewsTime(item.publishTime) }}</span>
+            <span class="news-meta">{{ item.source }} · {{ formatDate(item.publishTime) }}</span>
           </div>
           <img v-if="item.cover" :src="item.cover" class="news-thumb" alt="" />
         </button>
@@ -112,13 +112,7 @@
       <el-empty v-else description="暂无资讯，管理员可在「资讯管理」中发布" :image-size="60" />
     </section>
 
-    <el-dialog v-model="newsVisible" :title="currentNews.title || '资讯详情'" width="640px">
-      <div class="news-detail">
-        <p class="news-detail-meta">{{ currentNews.source }} · {{ formatNewsTime(currentNews.publishTime) }}</p>
-        <img v-if="currentNews.cover" :src="currentNews.cover" class="news-detail-cover" alt="" />
-        <p class="news-detail-text">{{ currentNews.content }}</p>
-      </div>
-    </el-dialog>
+    <NewsDetail v-model="newsVisible" :article="currentNews" width="min(640px, calc(100vw - 28px))" />
 
     <section class="section">
       <div class="section-head">
@@ -148,6 +142,8 @@
 </template>
 
 <script setup>
+import NewsDetail from '../components/NewsDetail.vue'
+import { formatDate } from '../utils/format'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -165,7 +161,6 @@ const todayStats = ref({ calorie: 0, warnings: [] })
 const todaySport = ref(0)
 const weekTrend = ref(null)
 
-// 首页健康资讯
 const newsList = ref([])
 const newsVisible = ref(false)
 const currentNews = ref({})
@@ -196,8 +191,6 @@ const openNews = (item) => {
   currentNews.value = item
   newsVisible.value = true
 }
-
-const formatNewsTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 10) : '')
 
 const localDate = () => {
   const d = new Date()
@@ -674,27 +667,6 @@ onMounted(load)
   border-radius: 10px;
   object-fit: cover;
   background: #eef4ec;
-}
-
-.news-detail-meta {
-  font-size: 12px;
-  color: var(--muted);
-  margin-bottom: 12px;
-}
-
-.news-detail-cover {
-  width: 100%;
-  max-height: 260px;
-  object-fit: cover;
-  border-radius: 12px;
-  margin-bottom: 12px;
-}
-
-.news-detail-text {
-  font-size: 14px;
-  line-height: 1.85;
-  color: var(--ink);
-  white-space: pre-wrap;
 }
 
 @media (max-width: 900px) {

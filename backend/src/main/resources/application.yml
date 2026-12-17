@@ -67,7 +67,7 @@ fitness:
   ai:
     # local=走现有 Python RAG；dify=走 Dify Chatflow（失败自动回退 local）
     provider: dify
-    # 本地 Python 检索接口令牌，需与 Python 端 RAG_API_TOKEN 一致；为空则不校验
+    # 调用 Python AI 接口必填，需与 Python 端 RAG_API_TOKEN 一致
     rag-token: ${RAG_API_TOKEN:fitness-rag-dev-4b7e2c9a1d6f}
     dify:
       # Dify 服务地址，末尾带 /v1；本地演示时改成虚拟机的局域网 IP

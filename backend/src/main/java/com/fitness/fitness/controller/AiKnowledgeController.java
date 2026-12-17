@@ -28,9 +28,6 @@ public class AiKnowledgeController {
         return Result.success(aiKnowledgeService.upload(file, title), "上传成功");
     }
 
-    /**
-     * 分页查询知识库文档
-     */
     @GetMapping("/documents")
     public Result<Map<String, Object>> documents(@RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") @Max(value = 100000, message = "页码过大") long pageNum,
                                                  @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1") @Max(value = 100, message = "每页条数不能超过 100") long pageSize,
@@ -38,9 +35,6 @@ public class AiKnowledgeController {
         return Result.success(aiKnowledgeService.documents(pageNum, pageSize, keyword));
     }
 
-    /**
-     * 查看某文档的切块详情
-     */
     @GetMapping("/documents/{id}/chunks")
     public Result<Map<String, Object>> chunks(@PathVariable long id) {
         return Result.success(aiKnowledgeService.chunks(id));

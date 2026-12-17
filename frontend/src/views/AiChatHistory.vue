@@ -111,6 +111,11 @@
           <div class="dlg-row ai">
             <span class="dlg-badge ai">AI</span>
             <div class="dlg-bubble ai">
+              <span
+                v-if="engineLabel(msg.engine)"
+                class="engine-badge"
+                :title="engineHint(msg.engine, msg.quality)"
+              >{{ engineLabel(msg.engine) }}</span>
               <p class="dlg-text">{{ msg.answer }}</p>
               <div v-if="sourcesOf(msg).length" class="hist-sources">
                 <span class="src-label">知识来源</span>
@@ -196,7 +201,7 @@ const removeSelected = async () => {
   }
 }
 
-import { formatTime } from '../utils/format'
+import { formatTime, engineLabel, engineHint } from '../utils/format'
 
 // 清空全部问答历史：不可恢复，二次确认后再调接口
 const clearAll = async () => {
@@ -542,6 +547,18 @@ onMounted(loadPage)
 
 .dlg-text {
   margin: 0;
+}
+
+.engine-badge {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(31, 92, 69, 0.12);
+  background: rgba(233, 244, 228, 0.7);
+  color: #67836f;
+  font-size: 10px;
+  cursor: help;
 }
 
 .hist-sources {

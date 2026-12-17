@@ -38,18 +38,16 @@ public class AiHttpUtil {
         this.aiWebClient = aiWebClient;
     }
 
-    /**
-     * 同步调用AI问答接口
-     * @param param 请求参数（用户档案+提问）
-     * @return AI返回方案JSON
-     */
     public Map<String, Object> chatAi(Map<String, Object> param) {
         return postAi("/rag/chat", param);
     }
 
+    public Map<String, Object> analyzeReport(Map<String, Object> param) {
+        return postAi("/rag/report/analyze", param);
+    }
+
     /**
      * 只检索不生成，供Dify工作流前置检索使用。
-     * @param question 用户问题
      * @return 包含 context、sources、retrieval 的 JSON
      */
     public Map<String, Object> retrieve(String question) {
@@ -62,8 +60,6 @@ public class AiHttpUtil {
     /**
      * 同步调用Python服务的通用POST接口
      * @param uri 相对路径，如 /rag/plan/diet
-     * @param body 请求体
-     * @return AI返回JSON
      */
     public Map<String, Object> postAi(String uri, Object body) {
         return call(() -> withToken(aiWebClient.post().uri(uri).bodyValue(body))
@@ -76,13 +72,11 @@ public class AiHttpUtil {
                 .retrieve().bodyToMono(Map.class));
     }
 
-    // 同步调用通用DELETE接口
     public Map<String, Object> deleteAi(String uri) {
         return call(() -> withToken(aiWebClient.delete().uri(uri))
                 .retrieve().bodyToMono(Map.class));
     }
 
-    // 同步调用表单上传接口
     public Map<String, Object> postMultipart(String uri, MultipartBodyBuilder builder) {
         return call(() -> withToken(aiWebClient.post()
                 .uri(uri)

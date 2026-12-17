@@ -39,8 +39,7 @@ router.beforeEach(async (to) => {
       const res = await getUserInfo()
       if (res.data.role !== 'ADMIN') return '/home'
     } catch (e) {
-      localStorage.removeItem('token')
-      return '/login'
+      return localStorage.getItem('token') ? '/home' : '/login'
     }
   }
 })

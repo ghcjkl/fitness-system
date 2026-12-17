@@ -13,7 +13,6 @@ import java.time.LocalDateTime;
 public class AiPlanAdopt {
     @TableId(type = IdType.AUTO)
     private Long id;
-    // 被采纳的方案ID
     private Long planId;
     private Long userId;
     // 采纳日期，与 planId 组成唯一约束

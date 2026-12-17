@@ -19,12 +19,10 @@ public class JwtUtil {
     @Value("${jwt.expire}")
     private Long expire;
 
-    // 获取密钥
     private SecretKey getSecretKey() {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
-    // 生成token，传入用户id
     public String generateToken(Long userId) {
         long now = System.currentTimeMillis();
         Date expireDate = new Date(now + expire);
@@ -36,7 +34,6 @@ public class JwtUtil {
                 .compact();
     }
 
-    // 解析token获取用户id
     public Long getUserId(String token) {
         Claims claims = Jwts.parserBuilder()
                 .setSigningKey(getSecretKey())

@@ -13,7 +13,6 @@ import java.time.LocalDateTime;
 public class MedicalReport {
     @TableId(type = IdType.AUTO)
     private Long id;
-    // 所属用户id
     private Long userId;
     // 原始文件名
     private String fileName;
@@ -23,7 +22,6 @@ public class MedicalReport {
     private String fileType;
     // 文件大小(字节)
     private Long fileSize;
-    // 体检日期
     private LocalDate reportDate;
     // OCR识别文本（阶段2预留）
     private String ocrText;

@@ -63,7 +63,6 @@ public class FriendServiceImpl implements FriendService {
         }
 
         List<Long> targetIds = users.stream().map(User::getId).toList();
-        // 已是好友的用户
         Set<Long> friendIds = new HashSet<>(friendMapper.selectList(Wrappers.<Friend>lambdaQuery()
                         .eq(Friend::getUserId, userId)
                         .in(Friend::getFriendId, targetIds))
@@ -195,7 +194,6 @@ public class FriendServiceImpl implements FriendService {
         Map<Long, User> userMap = userMapper.selectBatchIds(friendIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
 
-        // 每个好友发给我的未读数
         Map<Long, Long> unreadMap = messageMapper.selectList(Wrappers.<FriendMessage>lambdaQuery()
                         .eq(FriendMessage::getToUserId, userId)
                         .eq(FriendMessage::getIsRead, 0)

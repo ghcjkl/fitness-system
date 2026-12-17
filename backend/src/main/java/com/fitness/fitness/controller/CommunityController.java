@@ -50,18 +50,12 @@ public class CommunityController {
         return Result.success(page);
     }
 
-    /**
-     * 点赞/取消点赞
-     */
     @PostMapping("/like/{id}")
     public Result<Map<String, Object>> like(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
         return Result.success(communityService.toggleLike(id, userId));
     }
 
-    /**
-     * 发表评论
-     */
     @PostMapping("/comment/{dynamicId}")
     public Result<Void> comment(@PathVariable Long dynamicId,
                                 @Valid @RequestBody CommentDTO dto,
@@ -71,9 +65,6 @@ public class CommunityController {
         return Result.success(null, "评论成功");
     }
 
-    /**
-     * 分页查询某条动态的评论
-     */
     @GetMapping("/comments")
     public Result<Page<CommentVO>> comments(@RequestParam Long dynamicId,
                                             @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码不能小于 1") @Max(value = 100000, message = "页码过大") Long pageNum,
@@ -81,9 +72,6 @@ public class CommunityController {
         return Result.success(communityService.pageComments(dynamicId, pageNum, pageSize));
     }
 
-    /**
-     * 删除本人评论
-     */
     @DeleteMapping("/comment/{id}")
     public Result<Void> deleteComment(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");
@@ -91,9 +79,6 @@ public class CommunityController {
         return Result.success(null, "删除成功");
     }
 
-    /**
-     * 删除本人动态
-     */
     @DeleteMapping("/delete/{id}")
     public Result<Void> delete(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("loginUserId");

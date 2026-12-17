@@ -31,17 +31,11 @@ public class FoodController {
         return Result.success(foodService.search(keyword, category, pageNum, pageSize));
     }
 
-    /**
-     * 食材分类列表
-     */
     @GetMapping("/categories")
     public Result<List<String>> categories() {
         return Result.success(foodService.listCategories());
     }
 
-    /**
-     * 食材详情
-     */
     @GetMapping("/{id}")
     public Result<Food> detail(@PathVariable Long id) {
         return Result.success(foodService.getDetail(id));
