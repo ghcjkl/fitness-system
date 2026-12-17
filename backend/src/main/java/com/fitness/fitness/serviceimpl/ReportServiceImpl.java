@@ -19,16 +19,24 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import static com.fitness.fitness.serviceimpl.ReportDeletionRecovery.stagedPath;
 
 @Slf4j
 @Service
@@ -48,6 +56,8 @@ public class ReportServiceImpl implements ReportService {
 
     @Autowired
     private MedicalReportMapper reportMapper;
+    @Autowired
+    private ReportDeletionRecovery deletionRecovery;
     @Autowired
     private ReportAnalysisMapper reportAnalysisMapper;
     @Autowired
@@ -78,7 +88,20 @@ public class ReportServiceImpl implements ReportService {
         // 上传先落 PENDING，OCR 成功后再置 DONE，失败置 FAILED
         report.setStatus("PENDING");
         report.setCreateTime(LocalDateTime.now());
-        reportMapper.insert(report);
+        try {
+            if (reportMapper.insert(report) != 1) {
+                throw new BusinessException("报告归档失败，请重试");
+            }
+        } catch (RuntimeException e) {
+            Path uploaded = uploadFileUtil.resolve(reportDir, relativePath).toPath();
+            try {
+                Files.deleteIfExists(uploaded);
+            } catch (IOException cleanupError) {
+                e.addSuppressed(cleanupError);
+                log.error("报告入库失败，无法清理上传文件: {}", relativePath, cleanupError);
+            }
+            throw e;
+        }
         // 归档后立即调用本地 OCR；识别失败不影响上传归档，但状态要如实记录
         try {
             applyOcr(report);
@@ -108,7 +131,7 @@ public class ReportServiceImpl implements ReportService {
     @Override
     public Resource download(Long id, Long userId) {
         MedicalReport report = getDetail(id, userId);
-        File file = resolveReportFile(report.getFilePath());
+        File file = readableReportFile(report);
         if (!file.exists()) {
             throw new BusinessException("报告文件不存在");
         }
@@ -143,7 +166,7 @@ public class ReportServiceImpl implements ReportService {
     }
 
     private String recognizeText(MedicalReport report) {
-        File file = resolveReportFile(report.getFilePath());
+        File file = readableReportFile(report);
         if (!file.exists()) {
             throw new BusinessException("报告文件不存在，无法识别");
         }
@@ -235,19 +258,76 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
+    @Transactional
     public void delete(Long id, Long userId) {
-        MedicalReport report = getDetail(id, userId);
-        reportMapper.deleteById(id);
-        // 磁盘文件删除失败不影响归档记录清理
-        FileUtil.del(resolveReportFile(report.getFilePath()));
+        MedicalReport report = reportMapper.selectOne(Wrappers.<MedicalReport>lambdaQuery()
+                .eq(MedicalReport::getId, id)
+                .eq(MedicalReport::getUserId, userId)
+                .last("FOR UPDATE"));
+        if (report == null) {
+            throw new BusinessException("报告不存在或无权删除");
+        }
+
+        Path original = resolveReportFile(report);
+        Path staged = stagedPath(original, id);
+        stageDeletion(original, staged, id);
+        if (reportMapper.deleteById(id) != 1) {
+            throw new BusinessException("报告删除失败，请重试");
+        }
     }
 
-    // 报告文件定位：新数据在独立报告目录下，历史数据仍在 upload/report 子目录，逐级回退兼容
-    private File resolveReportFile(String filePath) {
-        File file = uploadFileUtil.resolve(reportDir, filePath);
-        if (file.exists()) {
+    private void stageDeletion(Path original, Path staged, Long reportId) {
+        try {
+            if (Files.isRegularFile(original, LinkOption.NOFOLLOW_LINKS)) {
+                Files.move(original, staged);
+            } else if (!Files.notExists(original, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Expected a regular report file");
+            } else if (Files.notExists(staged, LinkOption.NOFOLLOW_LINKS)) {
+                // 历史记录对应的文件可能已经被移除，允许清理该记录。
+                return;
+            } else if (!Files.isRegularFile(staged, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Expected a regular staged report file");
+            }
+        } catch (IOException e) {
+            log.warn("报告文件无法暂存，保留归档记录: reportId={}", reportId, e);
+            throw new BusinessException("报告文件暂时无法删除，请稍后重试");
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                try {
+                    if (status == STATUS_COMMITTED) {
+                        Files.deleteIfExists(staged);
+                    } else if (status == STATUS_ROLLED_BACK) {
+                        deletionRecovery.reconcile(reportId, original, staged);
+                    } else {
+                        log.error("报告删除事务结果未知，保留暂存文件: reportId={}", reportId);
+                    }
+                } catch (IOException e) {
+                    log.error("报告删除后的文件处理失败: reportId={}, status={}", reportId, status, e);
+                }
+            }
+        });
+    }
+
+    private File readableReportFile(MedicalReport report) {
+        Path original = resolveReportFile(report);
+        Path staged = stagedPath(original, report.getId());
+        // 删除中断后，只要本人仍能查到归档记录，就可以读取已暂存的文件。
+        return (Files.isRegularFile(original) || !Files.isRegularFile(staged, LinkOption.NOFOLLOW_LINKS)
+                ? original : staged).toFile();
+    }
+
+    // 旧记录的 report/ 路径可能仍位于公共上传目录，由静态报告拦截器保护。
+    private Path resolveReportFile(MedicalReport report) {
+        String filePath = report.getFilePath();
+        Path file = uploadFileUtil.resolve(reportDir, filePath).toPath();
+        if (!Files.notExists(file, LinkOption.NOFOLLOW_LINKS)
+                || !Files.notExists(stagedPath(file, report.getId()), LinkOption.NOFOLLOW_LINKS)
+                || !filePath.replace('\\', '/').replaceFirst("^/+", "").startsWith("report/")) {
             return file;
         }
-        return uploadFileUtil.resolve(filePath);
+        return uploadFileUtil.resolve(filePath).toPath();
     }
 }

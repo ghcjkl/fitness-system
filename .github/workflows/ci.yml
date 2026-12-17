@@ -40,7 +40,19 @@ jobs:
           cache: maven
       - name: 运行测试
         working-directory: backend
-        run: mvn -B test
+        run: |
+          set -o pipefail
+          mvn -B -ntp test 2>&1 | tee maven.log
+      - name: 失败摘要
+        if: failure()
+        working-directory: backend
+        run: |
+          {
+            echo "### 后端测试失败摘要"
+            echo '```text'
+            grep -m 40 -E "^\[ERROR\]|Tests run:.*(Failures: [1-9]|Errors: [1-9])|Caused by:" maven.log || tail -n 40 maven.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   ai:
     name: AI 单元测试
