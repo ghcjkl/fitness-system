@@ -1,12 +1,10 @@
-﻿# 把本地 AI 服务源码同步到本仓库 ai/ 目录，避免两份代码手工复制后漂移。
-# 用法（在仓库任意位置执行）：
+﻿# 把本地 AI 服务源码同步到本仓库 ai/ 目录。
 #   powershell -ExecutionPolicy Bypass -File scripts\sync-ai.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\sync-ai.ps1 -Source "D:\my\FitnessAI"
 # 只同步代码与依赖清单，不同步 .env、data/、models/ 等本地资源。
 
 [CmdletBinding()]
 param(
-    # 本地开发用的 AI 源码根目录
     [string]$Source = 'E:\pycham2019\FitnessAI',
     # 仓库内的 ai 目录，留空则取脚本上一级目录下的 ai
     [string]$Target
