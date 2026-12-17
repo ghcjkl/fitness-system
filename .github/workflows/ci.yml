@@ -47,12 +47,16 @@ jobs:
         if: failure()
         working-directory: backend
         run: |
+          set +e
           {
             echo "### 后端测试失败摘要"
             echo '```text'
-            grep -m 40 -E "^\[ERROR\]|Tests run:.*(Failures: [1-9]|Errors: [1-9])|Caused by:" maven.log || tail -n 40 maven.log
+            mvn -v 2>&1 | head -n 2
+            grep -m 40 -E "^\[ERROR\]|Tests run:.*(Failures: [1-9]|Errors: [1-9])|Caused by:" maven.log 2>/dev/null || tail -n 40 maven.log 2>/dev/null
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=Maven错误行::$(grep -m 6 -E '^\[ERROR\]' maven.log 2>/dev/null | tr '\n%' '| ' | cut -c1-1800)"
+          echo "::error title=日志尾部::$(tail -n 25 maven.log 2>/dev/null | tr '\n%' '| ' | cut -c1-1800)"
 
   ai:
     name: AI 单元测试
